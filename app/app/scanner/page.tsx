@@ -305,8 +305,13 @@ export default function DigitalDoctorScanner() {
 
   const handleSaveToHistory = async () => {
     if (!result) return;
-    setSaved(true);
     try {
+      const treatmentSummary = (
+        treatmentMode === "organic"
+          ? result.organicTreatments || result.treatments
+          : result.chemicalTreatments || result.treatments
+      ).slice(0, 2).join(" • ");
+
       await db.createScan({
         user_id: user?.id || null,
         crop: result.crop,
@@ -314,10 +319,14 @@ export default function DigitalDoctorScanner() {
         confidence: result.confidence,
         severity: result.severity,
         status: result.disease === "Healthy" ? "healthy" : "treated",
-        img: "photo-1416879595882-3373a0480b5b"
+        img: image?.startsWith("http") ? image : "photo-1416879595882-3373a0480b5b",
+        treatment_summary: treatmentSummary,
       });
+      setSaved(true);
+      toast.success("Scan & treatment plan saved to your personal Season History.");
     } catch (e) {
       console.error("Save error", e);
+      toast.error("Failed to save scan to history.");
     }
   };
 

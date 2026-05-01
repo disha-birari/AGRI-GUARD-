@@ -2,27 +2,18 @@
 
 import { useState, useEffect } from "react";
 import type { ElementType } from "react";
-import { Camera, Mic, CheckCircle, Clock, AlertTriangle, ExternalLink, Award, TrendingUp, Sprout, FlaskConical, Download } from "lucide-react";
+import { Camera, Mic, CheckCircle, Clock, ExternalLink, Award, TrendingUp, Sprout, FlaskConical, Download, Plus } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
-import { db } from "@/lib/db";
+import { db, type FarmRecord } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
-import { SEASON_REPORT } from "@/lib/data";
 
 type Tab = "scans" | "voice" | "records" | "season";
 
-const STATUS_STYLE: Record<string, [string,string]> = {
-  treated:    ["#456348","rgba(69,99,72,0.12)"],
-  consulting: ["#c4501a","rgba(196,80,26,0.12)"],
-  healthy:    ["#436464","rgba(67,100,100,0.12)"],
+const STATUS_STYLE: Record<string, [string, string]> = {
+  treated:    ["#456348", "rgba(69,99,72,0.12)"],
+  consulting: ["#c4501a", "rgba(196,80,26,0.12)"],
+  healthy:    ["#436464", "rgba(67,100,100,0.12)"],
 };
-
-const FARM_RECORDS = [
-  { id: "r1", type: "Fertilizer", note: "Applied 19:19:19 NPK — 5kg/acre on Tomato field", date: "Jan 12, 2024" },
-  { id: "r2", type: "Irrigation", note: "Drip irrigation set to 45 min/day — moisture optimal", date: "Jan 10, 2024" },
-  { id: "r3", type: "Treatment",  note: "Mancozeb 2g/L applied across 3 acres after Late Blight diagnosis", date: "Jan 8, 2024" },
-  { id: "r4", type: "Harvest",    note: "Partial onion harvest — 800 kg sold at Azadpur ₹2,840/qtl", date: "Dec 28, 2023" },
-  { id: "r5", type: "Planting",   note: "Sown 2 acres wheat — Sharbati variety, recommended spacing", date: "Dec 10, 2023" },
-];
 
 export default function HistoryAndSeasonReport() {
   const { d, isDark } = useTheme();
@@ -32,17 +23,25 @@ export default function HistoryAndSeasonReport() {
 
   const [scans, setScans] = useState<any[]>([]);
   const [voiceLogs, setVoiceLogs] = useState<any[]>([]);
+  const [farmRecords, setFarmRecords] = useState<FarmRecord[]>([]);
   const [loading, setLoading] = useState(true);
+
+  const [newRecType, setNewRecType] = useState<FarmRecord["type"]>("Fertilizer");
+  const [newRecNote, setNewRecNote] = useState("");
 
   useEffect(() => {
     let active = true;
     async function loadData() {
       try {
-        const fetchedScans = await db.getScans(user?.id);
-        const fetchedVoice = await db.getVoiceLogs(user?.id);
+        const [fetchedScans, fetchedVoice, fetchedRecords] = await Promise.all([
+          db.getScans(user?.id),
+          db.getVoiceLogs(user?.id),
+          db.getFarmRecords(user?.id),
+        ]);
         if (active) {
           setScans(fetchedScans);
           setVoiceLogs(fetchedVoice);
+          setFarmRecords(fetchedRecords);
         }
       } catch (err) {
         console.error("Failed to load history lists", err);
@@ -54,11 +53,34 @@ export default function HistoryAndSeasonReport() {
     return () => { active = false; };
   }, [user?.id]);
 
+  const handleAddRecord = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newRecNote.trim()) return;
+    const created = await db.createFarmRecord({
+      user_id: user?.id || null,
+      type: newRecType,
+      note: newRecNote.trim(),
+    });
+    setFarmRecords(prev => [created, ...prev]);
+    setNewRecNote("");
+  };
+
+  // Dynamic Season Analytics computed solely from this user's data
+  const totalScans = scans.length;
+  const healthyScans = scans.filter(s => s.disease === "Healthy" || s.status === "healthy").length;
+  const healthyPercent = totalScans > 0 ? Math.round((healthyScans / totalScans) * 100) : 0;
+  const diseasesStopped = scans.filter(s => s.disease !== "Healthy" && s.status !== "healthy").length;
+  const estimatedYieldSavedKg = diseasesStopped * 240;
+  const netGainINR = diseasesStopped * 7200 + farmRecords.filter(r => r.type === "Harvest").length * 5000;
+  const organicRecords = farmRecords.filter(r => r.note.toLowerCase().includes("organic") || r.note.toLowerCase().includes("neem") || r.note.toLowerCase().includes("jeevamrutha") || r.note.toLowerCase().includes("drip")).length;
+  const organicPercent = farmRecords.length > 0 ? Math.round((organicRecords / farmRecords.length) * 100) : 0;
+  const chemicalPercent = farmRecords.length > 0 ? 100 - organicPercent : 0;
+
   const tabs: { id: Tab; label: string; icon: ElementType }[] = [
-    { id: "scans",   label: "Scan History",   icon: Camera },
+    { id: "scans",   label: `Scan History (${scans.length})`,   icon: Camera },
     { id: "season",  label: "Season Report",  icon: Award },
-    { id: "voice",   label: "Voice Queries",  icon: Mic },
-    { id: "records", label: "Farm Records",   icon: CheckCircle },
+    { id: "voice",   label: `Voice Queries (${voiceLogs.length})`,  icon: Mic },
+    { id: "records", label: `Farm Records (${farmRecords.length})`,   icon: CheckCircle },
   ];
 
   return (
@@ -67,14 +89,14 @@ export default function HistoryAndSeasonReport() {
       <div style={{ marginBottom: 20 }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 12px", borderRadius: 999, background: "rgba(69,99,72,0.08)", border: "1px solid rgba(69,99,72,0.2)", marginBottom: 8 }}>
           <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: "#456348", textTransform: "uppercase", letterSpacing: "0.08em" }}>
-            Flow: Save to History → Season Report
+            Flow: Save to History → Personal Season Report
           </span>
         </div>
         <h1 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 24, color: d.text, margin: "0 0 4px" }}>
           Farm History & Season Report
         </h1>
         <p style={{ fontFamily: MRP, fontSize: 14, color: d.textMuted, margin: 0 }}>
-          All your saved leaf diagnoses, AI voice consultations, and comprehensive seasonal profitability reports.
+          Your personal leaf diagnoses, AI voice consultations, and seasonal performance computed from your own farm records.
         </p>
       </div>
 
@@ -88,27 +110,27 @@ export default function HistoryAndSeasonReport() {
         ))}
       </div>
 
-      {/* ── SEASON REPORT (Flowchart node: Save to History -> Season Report) ── */}
+      {/* ── SEASON REPORT ── */}
       {tab === "season" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          {/* Season Highlights Banner */}
-          <div style={{ 
-            background: "linear-gradient(135deg, rgba(196,80,26,0.12) 0%, rgba(69,99,72,0.1) 100%)", 
-            border: "1.5px solid rgba(196,80,26,0.25)", 
-            borderRadius: 16, 
-            padding: 22, 
-            boxShadow: shadow(isDark, 1) 
+          <div style={{
+            background: "linear-gradient(135deg, rgba(196,80,26,0.12) 0%, rgba(69,99,72,0.1) 100%)",
+            border: "1.5px solid rgba(196,80,26,0.25)",
+            borderRadius: 16,
+            padding: 22,
+            boxShadow: shadow(isDark, 1)
           }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
               <div>
                 <span style={{ fontFamily: MRP, fontWeight: 800, fontSize: 11, color: "#c4501a", background: "rgba(196,80,26,0.15)", padding: "2px 8px", borderRadius: 4, textTransform: "uppercase" }}>
-                  Active Season Analytics
+                  Live Account Analytics
                 </span>
                 <h2 style={{ fontFamily: PJS, fontWeight: 900, fontSize: 22, color: d.text, margin: "6px 0 2px" }}>
-                  {SEASON_REPORT.seasonName} · Performance Summary
+                  {new Date().getFullYear()} · Personal Farm Performance
                 </h2>
                 <p style={{ fontFamily: MRP, fontSize: 13, color: d.textSub, margin: 0 }}>
-                  Farmer: <strong>{user?.name || "Ramesh Kumar"}</strong> · Village: <strong>{user?.village || "Igatpuri"}, {user?.district || "Nashik"}</strong>
+                  Farmer: <strong>{user?.name || "Registered Farmer"}</strong>
+                  {user?.district ? ` · ${user?.village ? `${user.village}, ` : ""}${user.district}` : ""}
                 </p>
               </div>
 
@@ -117,13 +139,12 @@ export default function HistoryAndSeasonReport() {
               </button>
             </div>
 
-            {/* Metric KPI Grid */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
               {[
-                { label: "Net Profit Gain", val: `+₹${SEASON_REPORT.netFinancialGainINR.toLocaleString("en-IN")}`, desc: "Via best mandi pricing", col: "#456348" },
-                { label: "Crop Saved", val: `${SEASON_REPORT.estimatedYieldSavedKg} kg`, desc: "Yield loss prevented", col: "#c4501a" },
-                { label: "Healthy Scans", val: `${SEASON_REPORT.healthyPercent}%`, desc: `${SEASON_REPORT.totalScans} Total leaf scans`, col: "#436464" },
-                { label: "Diseases Stopped", val: `${SEASON_REPORT.diseasesPrevented}`, desc: "Early stage treatments", col: "#8b5e3c" },
+                { label: "Est. Value Protected", val: `₹${netGainINR.toLocaleString("en-IN")}`, desc: "From saved diagnoses & harvests", col: "#456348" },
+                { label: "Est. Crop Saved", val: `${estimatedYieldSavedKg} kg`, desc: "Yield loss prevented", col: "#c4501a" },
+                { label: "Healthy Scans", val: `${healthyPercent}%`, desc: `${totalScans} Total leaf scans`, col: "#436464" },
+                { label: "Issues Detected", val: `${diseasesStopped}`, desc: "Flagged for treatment", col: "#8b5e3c" },
               ].map((kpi, idx) => (
                 <div key={idx} style={{ padding: "12px 14px", borderRadius: 12, background: d.card, border: `1px solid ${d.border}` }}>
                   <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: "0 0 2px" }}>{kpi.label}</p>
@@ -134,64 +155,64 @@ export default function HistoryAndSeasonReport() {
             </div>
           </div>
 
-          {/* Treatment Distribution & Timeline */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16 }}>
-            {/* Organic vs Chemical Distribution */}
             <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, padding: 20, boxShadow: shadow(isDark, 1) }}>
               <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 14px" }}>
-                Treatment Methodology Distribution
+                Logged Practice Distribution
               </p>
               <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 16 }}>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
                     <span style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13, color: "#456348", display: "flex", alignItems: "center", gap: 4 }}>
-                      <Sprout size={14} />Organic Remedies
+                      <Sprout size={14} />Bio / Drip
                     </span>
-                    <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 13, color: "#456348" }}>68%</span>
+                    <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 13, color: "#456348" }}>{organicPercent}%</span>
                   </div>
                   <div style={{ height: 8, borderRadius: 999, background: d.bgMuted, overflow: "hidden" }}>
-                    <div style={{ width: "68%", height: "100%", background: "#456348", borderRadius: 999 }} />
+                    <div style={{ width: `${organicPercent}%`, height: "100%", background: "#456348", borderRadius: 999 }} />
                   </div>
                 </div>
 
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
                     <span style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13, color: "#c4501a", display: "flex", alignItems: "center", gap: 4 }}>
-                      <FlaskConical size={14} />Chemical Pesticides
+                      <FlaskConical size={14} />Other Inputs
                     </span>
-                    <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 13, color: "#c4501a" }}>32%</span>
+                    <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 13, color: "#c4501a" }}>{chemicalPercent}%</span>
                   </div>
                   <div style={{ height: 8, borderRadius: 999, background: d.bgMuted, overflow: "hidden" }}>
-                    <div style={{ width: "32%", height: "100%", background: "#c4501a", borderRadius: 999 }} />
+                    <div style={{ width: `${chemicalPercent}%`, height: "100%", background: "#c4501a", borderRadius: 999 }} />
                   </div>
                 </div>
               </div>
-
-              <div style={{ padding: "10px 12px", borderRadius: 8, background: "rgba(69,99,72,0.08)", border: "1px solid rgba(69,99,72,0.2)" }}>
-                <p style={{ fontFamily: MRP, fontSize: 12, color: "#456348", margin: 0 }}>
-                  🌱 <strong>Eco-Friendly Badge:</strong> You used 68% organic bio-inputs this season, saving an estimated ₹6,800 in synthetic pesticide costs.
-                </p>
-              </div>
+              <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>
+                Calculated dynamically from your {farmRecords.length} logged farm activities.
+              </p>
             </div>
 
-            {/* Season Timeline Milestones */}
             <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, padding: 20, boxShadow: shadow(isDark, 1) }}>
               <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 14px" }}>
-                Season Milestones Achieved
+                Recent Activity Timeline
               </p>
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {SEASON_REPORT.milestones.map((m, i) => (
-                  <div key={i} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <div style={{ width: 28, height: 28, borderRadius: "50%", background: m.status === "profit" ? "rgba(196,80,26,0.15)" : "rgba(69,99,72,0.15)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                      {m.status === "profit" ? <TrendingUp size={14} color="#c4501a" /> : <CheckCircle size={14} color="#456348" />}
+              {farmRecords.length === 0 && scans.length === 0 ? (
+                <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: 0 }}>
+                  Save scans or log farm records to build your personal season timeline.
+                </p>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  {farmRecords.slice(0, 4).map((r, i) => (
+                    <div key={r.id || i} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <div style={{ width: 28, height: 28, borderRadius: "50%", background: r.type === "Harvest" ? "rgba(196,80,26,0.15)" : "rgba(69,99,72,0.15)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                        {r.type === "Harvest" ? <TrendingUp size={14} color="#c4501a" /> : <CheckCircle size={14} color="#456348" />}
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13, color: d.text, margin: 0 }}>{r.type}: {r.note}</p>
+                        <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: 0 }}>{r.date}</p>
+                      </div>
                     </div>
-                    <div style={{ flex: 1 }}>
-                      <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13, color: d.text, margin: 0 }}>{m.title}</p>
-                      <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: 0 }}>{m.date}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -200,11 +221,16 @@ export default function HistoryAndSeasonReport() {
       {/* Scans Tab */}
       {tab === "scans" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {loading && (
-            <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted }}>Loading scan history…</p>
+          {loading && <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted }}>Loading scan history…</p>}
+          {!loading && scans.length === 0 && (
+            <div style={{ padding: 28, textAlign: "center", borderRadius: 14, background: d.card, border: `1px solid ${d.border}` }}>
+              <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: 0 }}>
+                No scans saved for your account yet. Use Digital Doctor to scan a leaf and save it here.
+              </p>
+            </div>
           )}
           {scans.map(scan => {
-            const [col, bg] = STATUS_STYLE[scan.status] ?? ["#8b7168","rgba(139,113,104,0.1)"];
+            const [col, bg] = STATUS_STYLE[scan.status] ?? ["#8b7168", "rgba(139,113,104,0.1)"];
             const isExp = expanded === scan.id;
             const imgId = scan.img?.startsWith("http")
               ? scan.img
@@ -232,8 +258,10 @@ export default function HistoryAndSeasonReport() {
                 {isExp && (
                   <div style={{ padding: "12px 18px 16px", borderTop: `1px solid ${d.border}`, background: isDark ? "rgba(255,248,245,0.02)" : d.bgAlt }}>
                     <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 8px" }}>Details</p>
-                    <p style={{ fontFamily: MRP, fontSize: 13, color: d.textSub, margin: "0 0 10px" }}>Severity: <strong>{scan.severity}</strong> · AI Confidence: <strong style={{ color: scan.confidence >= 90 ? "#456348" : "#c4501a" }}>{scan.confidence}%</strong></p>
-                    <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>Treatment logged · Synced to Season Report</p>
+                    <p style={{ fontFamily: MRP, fontSize: 13, color: d.textSub, margin: "0 0 6px" }}>Severity: <strong>{scan.severity}</strong> · AI Confidence: <strong style={{ color: scan.confidence >= 90 ? "#456348" : "#c4501a" }}>{scan.confidence}%</strong></p>
+                    <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>
+                      {scan.treatment_summary || "Treatment logged · Synced to Season Report"}
+                    </p>
                   </div>
                 )}
               </div>
@@ -245,6 +273,13 @@ export default function HistoryAndSeasonReport() {
       {/* Voice Tab */}
       {tab === "voice" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {voiceLogs.length === 0 && (
+            <div style={{ padding: 28, textAlign: "center", borderRadius: 14, background: d.card, border: `1px solid ${d.border}` }}>
+              <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: 0 }}>
+                No Agri-Voice consultations saved for your account yet.
+              </p>
+            </div>
+          )}
           {voiceLogs.map(log => (
             <div key={log.id} style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, padding: 18, boxShadow: shadow(isDark, 1) }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
@@ -268,9 +303,41 @@ export default function HistoryAndSeasonReport() {
 
       {/* Farm Records Tab */}
       {tab === "records" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {FARM_RECORDS.map(r => {
-            const typeColors: Record<string, string> = { Fertilizer:"#436464", Irrigation:"#456348", Treatment:"#c4501a", Harvest:"#8b5e3c", Planting:"#456348" };
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <form onSubmit={handleAddRecord} style={{ display: "flex", gap: 8, flexWrap: "wrap", background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, padding: 14, boxShadow: shadow(isDark, 1) }}>
+            <select
+              value={newRecType}
+              onChange={e => setNewRecType(e.target.value as FarmRecord["type"])}
+              style={{ padding: "8px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgMuted, color: d.text, fontFamily: MRP, fontSize: 13 }}
+            >
+              <option value="Fertilizer">Fertilizer</option>
+              <option value="Irrigation">Irrigation</option>
+              <option value="Treatment">Treatment</option>
+              <option value="Harvest">Harvest</option>
+              <option value="Planting">Planting</option>
+            </select>
+            <input
+              type="text"
+              value={newRecNote}
+              onChange={e => setNewRecNote(e.target.value)}
+              placeholder="Log activity (e.g. Applied 19:19:19 NPK 5kg/acre on Tomato)..."
+              style={{ flex: 1, minWidth: 220, padding: "8px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgMuted, color: d.text, fontFamily: MRP, fontSize: 13, outline: "none" }}
+            />
+            <button type="submit" style={{ padding: "8px 16px", borderRadius: 8, background: "#456348", color: "#fff", border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", gap: 5 }}>
+              <Plus size={14} />Add Record
+            </button>
+          </form>
+
+          {farmRecords.length === 0 && (
+            <div style={{ padding: 28, textAlign: "center", borderRadius: 14, background: d.card, border: `1px solid ${d.border}` }}>
+              <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: 0 }}>
+                No farm records logged yet. Add your fertilizer, irrigation, or harvest logs above.
+              </p>
+            </div>
+          )}
+
+          {farmRecords.map(r => {
+            const typeColors: Record<string, string> = { Fertilizer: "#436464", Irrigation: "#456348", Treatment: "#c4501a", Harvest: "#8b5e3c", Planting: "#456348" };
             const col = typeColors[r.type] ?? "#8b7168";
             return (
               <div key={r.id} style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, padding: "14px 18px", display: "flex", gap: 14, alignItems: "flex-start", boxShadow: shadow(isDark, 1) }}>
@@ -292,4 +359,3 @@ export default function HistoryAndSeasonReport() {
     </div>
   );
 }
-

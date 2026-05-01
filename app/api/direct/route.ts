@@ -198,6 +198,13 @@ export async function POST(req: NextRequest) {
     }
 
     const batch = LIVE_HARVEST_BATCHES.find(b => b.id === batchId) || LIVE_HARVEST_BATCHES[0];
+    if (orderKg > batch.availableKg) {
+      return NextResponse.json(
+        { error: `Only ${batch.availableKg} kg remaining in this batch.` },
+        { status: 400 }
+      );
+    }
+    batch.availableKg = Math.max(0, batch.availableKg - Number(orderKg));
     const unitPrice = isSocietyGroupOrder 
       ? batch.farmerPricePerKg * (1 - batch.societyGroupDiscountPercent / 100)
       : batch.farmerPricePerKg;

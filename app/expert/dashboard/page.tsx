@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import type { ReactNode, CSSProperties } from "react";
 import { CheckCircle, Clock, AlertTriangle, MessageSquare, User, Eye } from "lucide-react";
-import { useTheme } from "@/lib/context";
+import { useTheme, useAuth } from "@/lib/context";
 import { db } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
 
@@ -17,11 +17,14 @@ function Card({ children, style = {}, d, isDark }: { children: ReactNode; style?
 
 export default function ExpertDashboard() {
   const { d, isDark } = useTheme();
+  const { user } = useAuth();
   const [queue, setQueue] = useState<any[]>([]);
   const [activeReview, setActiveReview] = useState<any | null>(null);
   const [response, setResponse] = useState("");
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"reviews" | "chats">("reviews");
+  const [threads, setThreads] = useState<any[]>([]);
+  const [selectedFarmerId, setSelectedFarmerId] = useState<string | null>(null);
   const [chatMessages, setChatMessages] = useState<any[]>([]);
   const [expertMsg, setExpertMsg] = useState("");
 
@@ -51,10 +54,20 @@ export default function ExpertDashboard() {
     let active = true;
     async function fetchChats() {
       try {
-        const res = await fetch("/api/chat");
+        const res = await fetch("/api/chat?all=true");
         if (res.ok) {
           const json = await res.json();
-          if (active) setChatMessages(json.messages || []);
+          if (active) {
+            const list = json.threads || [];
+            setThreads(list);
+            const activeFid = selectedFarmerId || list[0]?.farmerId || null;
+            if (!selectedFarmerId && activeFid) setSelectedFarmerId(activeFid);
+            setChatMessages(
+              activeFid
+                ? (json.messages || []).filter((m: any) => m.farmerId === activeFid)
+                : json.messages || []
+            );
+          }
         }
       } catch (err) {
         console.error("Failed to load expert chats", err);
@@ -66,11 +79,11 @@ export default function ExpertDashboard() {
       active = false;
       clearInterval(interval);
     };
-  }, [tab]);
+  }, [tab, selectedFarmerId]);
 
   const sendExpertMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!expertMsg.trim()) return;
+    if (!expertMsg.trim() || !selectedFarmerId) return;
 
     const textToSend = expertMsg;
     setExpertMsg("");
@@ -80,13 +93,14 @@ export default function ExpertDashboard() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          farmerId: selectedFarmerId,
           sender: "expert",
-          senderName: "Dr. Priya Sharma",
+          senderName: user?.name || "Agronomist",
           text: textToSend
         })
       });
       if (res.ok) {
-        const fetchRes = await fetch("/api/chat");
+        const fetchRes = await fetch(`/api/chat?farmerId=${encodeURIComponent(selectedFarmerId)}`);
         if (fetchRes.ok) {
           const json = await fetchRes.json();
           setChatMessages(json.messages || []);
@@ -99,10 +113,10 @@ export default function ExpertDashboard() {
 
   const submitReview = async () => {
     if (!activeReview || !response) return;
-    setQueue(q => q.map(item => item.id === activeReview.id ? { ...item, status: "answered" } : item));
+    setQueue(q => q.map(item => item.id === activeReview.id ? { ...item, status: "answered", response } : item));
 
     try {
-      await db.updateExpertQueryStatus(activeReview.id, "answered");
+      await db.updateExpertQueryStatus(activeReview.id, "answered", response);
     } catch (e) {
       console.error(e);
     }
@@ -254,15 +268,39 @@ export default function ExpertDashboard() {
         /* Live consultations Chat Dashboard */
         <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-4 min-h-[460px]">
           {/* Farmer lists sidebar */}
-          <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-            <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", letterSpacing: "0.05em", margin: "0 0 4px" }}>Active Discussions</p>
-            <div style={{ padding: "10px 12px", borderRadius: 10, background: "rgba(196,80,26,0.08)", border: "1px solid rgba(196,80,26,0.25)", cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>
-              <div style={{ width: 32, height: 32, borderRadius: "50%", background: "#c4501a", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: PJS, fontWeight: 800, fontSize: 11, color: "#fff" }}>RK</div>
-              <div>
-                <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13, color: d.text, margin: 0 }}>Ramesh Kumar</p>
-                <p style={{ fontFamily: MRP, fontSize: 11, color: "#456348", margin: 0, fontWeight: 700 }}>Active consult</p>
-              </div>
-            </div>
+          <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
+            <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", letterSpacing: "0.05em", margin: "0 0 4px" }}>Active Discussions ({threads.length})</p>
+            {threads.length === 0 ? (
+              <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>No farmer chats yet.</p>
+            ) : (
+              threads.map(t => (
+                <button
+                  key={t.farmerId}
+                  type="button"
+                  onClick={() => setSelectedFarmerId(t.farmerId)}
+                  style={{
+                    width: "100%",
+                    textAlign: "left",
+                    padding: "10px 12px",
+                    borderRadius: 10,
+                    background: selectedFarmerId === t.farmerId ? "rgba(196,80,26,0.08)" : "transparent",
+                    border: `1px solid ${selectedFarmerId === t.farmerId ? "rgba(196,80,26,0.25)" : d.border}`,
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ width: 32, height: 32, borderRadius: "50%", background: "#c4501a", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: PJS, fontWeight: 800, fontSize: 11, color: "#fff", flexShrink: 0 }}>
+                    {String(t.farmerName || "FM").slice(0, 2).toUpperCase()}
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13, color: d.text, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.farmerName}</p>
+                    <p style={{ fontFamily: MRP, fontSize: 11, color: "#456348", margin: 0, fontWeight: 700 }}>{t.crop || "Consultation"}</p>
+                  </div>
+                </button>
+              ))
+            )}
           </div>
 
           {/* Chat Window */}
@@ -270,10 +308,12 @@ export default function ExpertDashboard() {
             {/* Header */}
             <div style={{ padding: "12px 18px", borderBottom: `1px solid ${d.border}`, background: d.bgAlt, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div>
-                <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 14, color: d.text, margin: 0 }}>Ramesh Kumar (Farmer)</p>
-                <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: 0 }}>Plot: Igatpuri, Nashik · Rabi Crop Case</p>
+                <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 14, color: d.text, margin: 0 }}>
+                  {threads.find(t => t.farmerId === selectedFarmerId)?.farmerName || "Select a farmer thread"}
+                </p>
+                <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: 0 }}>Live Farmer-Expert Consultation</p>
               </div>
-              <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: "#456348", background: "rgba(69,99,72,0.1)", padding: "3px 10px", borderRadius: 6 }}>Verifying</span>
+              <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: "#456348", background: "rgba(69,99,72,0.1)", padding: "3px 10px", borderRadius: 6 }}>Live</span>
             </div>
 
             {/* Chat Board */}

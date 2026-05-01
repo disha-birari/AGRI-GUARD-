@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 export interface ChatMessage {
   id: string;
+  farmerId: string;
   sender: "farmer" | "expert";
   senderName: string;
   text: string;
@@ -10,51 +11,43 @@ export interface ChatMessage {
   disease?: string;
 }
 
-// Global in-memory message store for real-time synchronization between farmer and expert views
-let chatMessages: ChatMessage[] = [
-  {
-    id: "m1",
-    sender: "farmer",
-    senderName: "Ramesh Kumar",
-    text: "Pranam Doctor. My tomato crop has some dark rings on lower leaves, is it Early Blight?",
-    timestamp: "10:14 AM",
-    crop: "Tomato",
-    disease: "Early Blight"
-  },
-  {
-    id: "m2",
-    sender: "expert",
-    senderName: "Dr. Priya Sharma",
-    text: "Namaste Ramesh ji. Yes, concentric rings on lower leaves usually indicate Early Blight. Make sure you prune the lower leaves touching the soil first.",
-    timestamp: "10:16 AM"
-  },
-  {
-    id: "m3",
-    sender: "farmer",
-    senderName: "Ramesh Kumar",
-    text: "Understood, I have pruned them. Should I spray buttermilk or Azoxystrobin fungicide?",
-    timestamp: "10:18 AM"
-  },
-  {
-    id: "m4",
-    sender: "expert",
-    senderName: "Dr. Priya Sharma",
-    text: "If it has only affected 5% of the leaves, try organic buttermilk spray (50ml/L) first. If it spreads to upper canopy, apply Azoxystrobin (1ml/L) early morning.",
-    timestamp: "10:20 AM"
-  }
-];
+// Per-farmer chat store (persists for the server session; wire to Supabase chat_messages in production)
+const chatMessages: ChatMessage[] = [];
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const { searchParams } = new URL(req.url);
+  const farmerId = searchParams.get("farmerId");
+  const all = searchParams.get("all") === "true";
+
+  const filtered = all || !farmerId
+    ? chatMessages
+    : chatMessages.filter(m => m.farmerId === farmerId);
+
+  // Build unique farmer threads for Expert Portal
+  const threadMap = new Map<string, { farmerId: string; farmerName: string; lastMessage: string; timestamp: string; crop?: string }>();
+  for (const m of chatMessages) {
+    if (m.sender === "farmer" || !threadMap.has(m.farmerId)) {
+      threadMap.set(m.farmerId, {
+        farmerId: m.farmerId,
+        farmerName: m.sender === "farmer" ? m.senderName : threadMap.get(m.farmerId)?.farmerName || "Farmer",
+        lastMessage: m.text,
+        timestamp: m.timestamp,
+        crop: m.crop || threadMap.get(m.farmerId)?.crop,
+      });
+    }
+  }
+
   return NextResponse.json({
-    messages: chatMessages,
-    updatedAt: new Date().toISOString()
+    messages: filtered,
+    threads: Array.from(threadMap.values()),
+    updatedAt: new Date().toISOString(),
   });
 }
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { sender, senderName, text, crop, disease } = body;
+    const { farmerId, sender, senderName, text, crop, disease } = body;
 
     if (!sender || !text) {
       return NextResponse.json({ error: "Sender and text are required" }, { status: 400 });
@@ -62,24 +55,25 @@ export async function POST(req: NextRequest) {
 
     const timeString = new Date().toLocaleTimeString("en-IN", {
       hour: "2-digit",
-      minute: "2-digit"
+      minute: "2-digit",
     });
 
     const newMessage: ChatMessage = {
       id: `msg-${Date.now()}`,
+      farmerId: farmerId || "guest",
       sender,
-      senderName: senderName || (sender === "expert" ? "Dr. Priya Sharma" : "Farmer"),
+      senderName: senderName || (sender === "expert" ? "Agronomist" : "Farmer"),
       text,
       timestamp: timeString,
       crop,
-      disease
+      disease,
     };
 
     chatMessages.push(newMessage);
 
     return NextResponse.json({
       success: true,
-      message: newMessage
+      message: newMessage,
     });
   } catch (err: any) {
     console.error("Chat API post error:", err);

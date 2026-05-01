@@ -121,6 +121,7 @@ export default function DirectMarketplacePage() {
         const json = await res.json();
         setOrderReceipt(json.receipt);
         setSelectedBatch(null);
+        await fetchBatches();
       }
     } catch (err) {
       console.error("Order error", err);
