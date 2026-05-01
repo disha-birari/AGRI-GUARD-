@@ -112,7 +112,7 @@ export default function HistoryAndSeasonReport() {
                 </p>
               </div>
 
-              <button onClick={() => alert("Season Report PDF Generated!")} style={{ padding: "8px 16px", borderRadius: 8, background: "#c4501a", color: "#fff", border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}>
+              <button onClick={() => window.print()} style={{ padding: "8px 16px", borderRadius: 8, background: "#c4501a", color: "#fff", border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}>
                 <Download size={14} />Export Report PDF
               </button>
             </div>
@@ -200,13 +200,20 @@ export default function HistoryAndSeasonReport() {
       {/* Scans Tab */}
       {tab === "scans" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {loading && (
+            <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted }}>Loading scan history…</p>
+          )}
           {scans.map(scan => {
             const [col, bg] = STATUS_STYLE[scan.status] ?? ["#8b7168","rgba(139,113,104,0.1)"];
             const isExp = expanded === scan.id;
+            const imgId = scan.img?.startsWith("http")
+              ? scan.img
+              : `https://images.unsplash.com/${scan.img?.startsWith("photo-") ? scan.img : `photo-${scan.img || "1416879595882-3373a0480b5b"}`}?w=64&h=64&fit=crop&auto=format`;
             return (
               <div key={scan.id} style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, overflow: "hidden", boxShadow: shadow(isDark, 1) }}>
                 <div style={{ display: "flex", gap: 14, alignItems: "center", padding: "16px 18px", cursor: "pointer" }} onClick={() => setExpanded(isExp ? null : scan.id)}>
-                  <img src={`https://images.unsplash.com/photo-${scan.img}?w=64&h=64&fit=crop&auto=format`} alt="" style={{ width: 56, height: 56, borderRadius: 10, objectFit: "cover", flexShrink: 0 }} />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={imgId} alt="" style={{ width: 56, height: 56, borderRadius: 10, objectFit: "cover", flexShrink: 0 }} />
                   <div style={{ flex: 1 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 4 }}>
                       <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 15, color: d.text, margin: 0 }}>{scan.disease}</p>

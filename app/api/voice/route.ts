@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ragEngine } from "@/lib/rag-engine";
 import { nlpEngine } from "@/lib/nlp-engine";
+import { generateGeminiContent } from "@/lib/gemini";
 
 export async function POST(req: NextRequest) {
   let language = "Marathi";
@@ -81,34 +82,18 @@ Farmer Context:
 ${cropContext ? `- Active Crops: ${cropContext}` : ""}
 `;
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: systemPrompt },
-                { text: `Farmer Question: "${query}"` }
-              ]
-            }
-          ],
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 300
-          }
-        })
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error(`Gemini API responded with status ${response.status}`);
-    }
-
-    const data = await response.json();
-    const replyText = data.candidates?.[0]?.content?.parts?.[0]?.text || ragResult.response;
+    const replyText =
+      (await generateGeminiContent(
+        apiKey,
+        [
+          { text: systemPrompt },
+          { text: `Farmer Question: "${query}"` }
+        ],
+        {
+          temperature: 0.2,
+          maxOutputTokens: 300
+        }
+      )) || ragResult.response;
 
     return NextResponse.json({
       response: replyText,
@@ -120,9 +105,12 @@ ${cropContext ? `- Active Crops: ${cropContext}` : ""}
     });
   } catch (err: any) {
     console.error("Agri-Voice API error:", err);
-    const fallback = language === "Marathi"
-      ? "पानांवर डाग किंवा करपा आढळल्यास मॅनकोझेब (२.५ ग्रॅम/लिटर) फवारावे. पाऊस येण्यापूर्वी औषध फवारणी करू नये."
-      : "पत्तियों पर धब्बे दिखने पर मैंकोजेब (2.5g/L) का छिड़काव करें। बारिश से पहले दवा न डालें।";
+    const fallback =
+      language === "Marathi"
+        ? "पानांवर डाग किंवा करपा आढळल्यास मॅनकोझेब (२.५ ग्रॅम/लिटर) फवारावे. पाऊस येण्यापूर्वी औषध फवारणी करू नये."
+        : language === "English"
+          ? "For leaf spots or fungal blight, spray Mancozeb 75% WP @ 2.5 g/L or Neem oil (5 ml/L). Avoid spraying if rain is expected within 6 hours."
+          : "पत्तियों पर धब्बे दिखने पर मैंकोजेब (2.5g/L) का छिड़काव करें। बारिश से पहले दवा न डालें।";
 
     return NextResponse.json({
       response: fallback,

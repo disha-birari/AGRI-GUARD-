@@ -15,13 +15,14 @@ export default function ConsultationPage() {
   const [messages, setMessages] = useState<any[]>([]);
   const [text, setText] = useState("");
   const [isTyping, setIsTyping] = useState(false);
-  const [_loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
   
   // New Consult Form Context
   const [crop, setCrop] = useState("Tomato");
   const [disease, setDisease] = useState("Late Blight");
   
   const scrollRef = useRef<HTMLDivElement>(null);
+  const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Scroll to bottom helper
   const scrollToBottom = () => {
@@ -48,7 +49,10 @@ export default function ConsultationPage() {
   useEffect(() => {
     fetchMessages();
     const interval = setInterval(fetchMessages, 2000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    };
   }, [fetchMessages]);
 
   useEffect(() => {
@@ -89,8 +93,9 @@ export default function ConsultationPage() {
   // Simulated fallback expert responses based on keywords in farmer's queries
   const simulateExpertResponse = (farmerQuery: string) => {
     setIsTyping(true);
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     
-    setTimeout(async () => {
+    typingTimerRef.current = setTimeout(async () => {
       let replyText = "Thank you for the update. I am reviewing the details of your crop scan. Please ensure you keep soil moisture balanced.";
       const queryLower = farmerQuery.toLowerCase();
       
@@ -145,7 +150,7 @@ export default function ConsultationPage() {
         </p>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr", lgGridTemplateColumns: "260px 1fr" } as any} className="grid lg:grid-cols-[260px_1fr] gap-4 flex-1 min-h-0">
+      <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-4 flex-1 min-h-0">
         
         {/* Left Panel: Active Crop Case Info */}
         <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 16, padding: 16, display: "flex", flexDirection: "column", gap: 14, boxShadow: shadow(isDark, 1), overflowY: "auto" }}>
@@ -292,7 +297,12 @@ export default function ConsultationPage() {
             onSubmit={handleSendMessage}
             style={{ padding: 14, borderTop: `1px solid ${d.border}`, display: "flex", gap: 10, alignItems: "center", background: d.bgAlt }}
           >
-            <button type="button" title="Attach scan" style={{ background: "transparent", border: "none", cursor: "pointer", color: d.textMuted, padding: 4 }}>
+            <button
+              type="button"
+              title="Attach active crop & disease scan context"
+              onClick={() => setText(prev => prev ? prev : `Attached Scan: ${crop} — ${disease}. Please advise on dosage and spray window.`)}
+              style={{ background: "transparent", border: "none", cursor: "pointer", color: d.textMuted, padding: 4 }}
+            >
               <Paperclip size={18} />
             </button>
             

@@ -78,7 +78,7 @@ export default function SmartIrrigationPage() {
           const temp = current.temperature_2m || 29;
           const hum = current.relative_humidity_2m || 48;
           const wind = current.wind_speed_10m || 8.5;
-          const et0 = Number(((0.0023 * (temp + 17.8) * Math.sqrt(35 - temp) * (1 - hum/100) * 8) + 2.5).toFixed(1));
+          const et0 = Number(((0.0023 * (temp + 17.8) * Math.sqrt(Math.max(2, 38 - temp)) * (1 - hum/100) * 8) + 2.5).toFixed(1));
           
           setWeatherData({
             temp,
@@ -143,7 +143,7 @@ export default function SmartIrrigationPage() {
           💧 AI Drip Irrigation & Evapotranspiration Ledger
         </h1>
         <p style={{ fontFamily: MRP, fontSize: 14, color: d.textMuted, margin: 0 }}>
-          Precision liter-by-liter watering schedule computed from live satellite evapotranspiration ($ET_0$), soil water retention, and crop age. Saves 42% water and pump electricity.
+          Precision liter-by-liter watering schedule computed from live satellite evapotranspiration (ET₀), soil water retention, and crop age. Saves 42% water and pump electricity.
         </p>
       </div>
 
@@ -189,7 +189,9 @@ export default function SmartIrrigationPage() {
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
                 <label style={{ fontFamily: MRP, fontWeight: 700, fontSize: 12, color: d.textMuted }}>Crop Age from Sowing</label>
-                <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 14, color: "#436464" }}>{cropAgeDays} Days (Flowering)</span>
+                <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 14, color: "#436464" }}>
+                  {cropAgeDays} Days ({cropAgeDays < 20 ? "Initial" : cropAgeDays < 60 ? "Flowering" : "Maturity"})
+                </span>
               </div>
               <input type="range" min={10} max={120} value={cropAgeDays} onChange={e => setCropAgeDays(+e.target.value)} style={{ width: "100%", accentColor: "#436464" }} />
             </div>
@@ -197,9 +199,9 @@ export default function SmartIrrigationPage() {
             <div>
               <label style={{ fontFamily: MRP, fontWeight: 700, fontSize: 12, color: d.textMuted }}>Soil Texture Classification</label>
               <select value={soilType} onChange={e => setSoilType(e.target.value as any)} style={{ width: "100%", padding: "9px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgMuted, color: d.text, fontFamily: MRP, fontSize: 13, marginTop: 4 }}>
-                <option>Black Cotton (Clayey) — High Moisture Retention</option>
-                <option>Red Loamy — Medium Retention</option>
-                <option>Sandy Loam — Fast Drainage</option>
+                <option value="Black Cotton (Clayey)">Black Cotton (Clayey) — High Moisture Retention</option>
+                <option value="Red Loamy">Red Loamy — Medium Retention</option>
+                <option value="Sandy Loam">Sandy Loam — Fast Drainage</option>
               </select>
             </div>
 

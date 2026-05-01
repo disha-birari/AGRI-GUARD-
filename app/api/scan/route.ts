@@ -1,6 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { foliarMLClassifier } from "@/lib/ml-classifier";
 import { ragEngine } from "@/lib/rag-engine";
+import { generateGeminiContent } from "@/lib/gemini";
+
+async function resolveImageData(image: string): Promise<{ mimeType: string; base64Data: string } | null> {
+  const mimeTypeMatch = image.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/);
+  if (mimeTypeMatch) {
+    return {
+      mimeType: mimeTypeMatch[1],
+      base64Data: image.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, ""),
+    };
+  }
+
+  if (image.startsWith("https://") || image.startsWith("http://")) {
+    const imgRes = await fetch(image, { signal: AbortSignal.timeout(8000) });
+    if (!imgRes.ok) return null;
+    const arrayBuffer = await imgRes.arrayBuffer();
+    const mimeType = imgRes.headers.get("content-type")?.split(";")[0] || "image/jpeg";
+    const base64Data = Buffer.from(arrayBuffer).toString("base64");
+    return { mimeType, base64Data };
+  }
+
+  return null;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -45,10 +67,10 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Extract base64 details
-    const mimeTypeMatch = image.match(/^data:(image\/[a-zA-Z0-9.-]+);base64,/);
-    const mimeType = mimeTypeMatch ? mimeTypeMatch[1] : "image/jpeg";
-    const base64Data = image.replace(/^data:image\/[a-zA-Z0-9.-]+;base64,/, "");
+    const resolvedImage = await resolveImageData(image);
+    if (!resolvedImage) {
+      throw new Error("Could not resolve image payload for Gemini Vision");
+    }
 
     const promptText = `
       Analyze this crop leaf photo carefully for Indian agricultural conditions.
@@ -73,44 +95,26 @@ export async function POST(req: NextRequest) {
       Do not return any markdown code wrapping (no \`\`\`json). Return only raw JSON.
     `;
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: promptText },
-                {
-                  inlineData: {
-                    mimeType: mimeType,
-                    data: base64Data,
-                  },
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
+    const responseText = await generateGeminiContent(
+      apiKey,
+      [
+        { text: promptText },
+        {
+          inlineData: {
+            mimeType: resolvedImage.mimeType,
+            data: resolvedImage.base64Data,
           },
-        }),
-      }
+        },
+      ],
+      { responseMimeType: "application/json" }
     );
 
-    if (!response.ok) {
-      throw new Error(`Gemini Vision API error with status: ${response.status}`);
-    }
-
-    const resultJson = await response.json();
-    const responseText = resultJson.candidates?.[0]?.content?.parts?.[0]?.text;
-    
-    if (!responseText) {
-      throw new Error("No analysis returned from Gemini");
-    }
-
-    const parsedData = JSON.parse(responseText.trim());
+    const cleanedJson = responseText
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/```$/i, "")
+      .trim();
+    const parsedData = JSON.parse(cleanedJson);
     return NextResponse.json({
       ...parsedData,
       mlMetrics: {

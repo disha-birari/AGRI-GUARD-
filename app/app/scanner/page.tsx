@@ -219,19 +219,24 @@ export default function DigitalDoctorScanner() {
       }
 
       const data = await res.json();
-      
-      const matchedKnowledge = DISEASE_KNOWLEDGE[data.disease] || DISEASE_KNOWLEDGE["Late Blight"];
+      const diseaseStr = String(data.disease || "Late Blight");
+      const diseaseLower = diseaseStr.toLowerCase();
+      const knowledgeKey = Object.keys(DISEASE_KNOWLEDGE).find(
+        k => k.toLowerCase() === diseaseLower || diseaseLower.includes(k.toLowerCase())
+      );
+      const matchedKnowledge = DISEASE_KNOWLEDGE[knowledgeKey || "Late Blight"];
+
       const finalResult: ScanResult = {
         crop: data.crop || matchedKnowledge.crop,
-        disease: data.disease || "Late Blight",
+        disease: diseaseStr,
         confidence: data.confidence || 94,
         severity: (data.severity as any) || matchedKnowledge.treatments.severity,
         desc: data.desc || matchedKnowledge.desc,
-        treatments: data.treatments || matchedKnowledge.treatments.chemical,
-        organicTreatments: matchedKnowledge.treatments.organic,
-        chemicalTreatments: matchedKnowledge.treatments.chemical,
-        preventive: matchedKnowledge.treatments.preventive,
-        timeWindow: matchedKnowledge.treatments.timeWindow,
+        treatments: (data.treatments?.length ? data.treatments : matchedKnowledge.treatments.chemical),
+        organicTreatments: (data.organicTreatments?.length ? data.organicTreatments : matchedKnowledge.treatments.organic),
+        chemicalTreatments: (data.chemicalTreatments?.length ? data.chemicalTreatments : matchedKnowledge.treatments.chemical),
+        preventive: (data.preventive?.length ? data.preventive : matchedKnowledge.treatments.preventive),
+        timeWindow: data.timeWindow || matchedKnowledge.treatments.timeWindow,
       };
 
       clearInterval(interval);
