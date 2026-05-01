@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import type { ReactNode, CSSProperties } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import { Users, Activity, Camera, Globe, TrendingUp, ShieldCheck, Search } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { useTheme } from "@/lib/context";
@@ -18,8 +19,14 @@ function Card({ children, style = {}, d, isDark }: { children: ReactNode; style?
   );
 }
 
-export default function AdminDashboard() {
+type AdminSection = "overview" | "users" | "analytics";
+
+function AdminDashboardInner() {
   const { d, isDark } = useTheme();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const rawSection = searchParams.get("section");
+  const section: AdminSection = rawSection === "users" || rawSection === "analytics" ? rawSection : "overview";
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [search, setSearch] = useState("");
   const [stats, setStats] = useState<{
@@ -74,14 +81,42 @@ export default function AdminDashboard() {
 
   return (
     <div>
-      <div style={{ marginBottom: 24 }}>
-        <h1 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 24, color: d.text, margin: "0 0 4px" }}>Admin Dashboard</h1>
-        <p style={{ fontFamily: MRP, fontSize: 14, color: d.textMuted, margin: 0 }}>
-          {loading ? "Loading live platform metrics…" : "Live user registry, scan activity, and analytics."}
-        </p>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 24 }}>
+        <div>
+          <h1 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 24, color: d.text, margin: "0 0 4px" }}>Admin Dashboard</h1>
+          <p style={{ fontFamily: MRP, fontSize: 14, color: d.textMuted, margin: 0 }}>
+            {loading ? "Loading live platform metrics…" : "Live user registry, scan activity, and analytics."}
+          </p>
+        </div>
+        <div style={{ display: "flex", gap: 6, background: d.card, padding: 4, borderRadius: 10, border: `1px solid ${d.border}` }}>
+          {([
+            { id: "overview", label: "Overview" },
+            { id: "users", label: "Users" },
+            { id: "analytics", label: "Analytics" },
+          ] as const).map(s => (
+            <button
+              key={s.id}
+              onClick={() => router.replace(s.id === "overview" ? "/admin/dashboard" : `/admin/dashboard?section=${s.id}`)}
+              style={{
+                padding: "6px 14px",
+                borderRadius: 7,
+                border: "none",
+                background: section === s.id ? d.primary : "transparent",
+                color: section === s.id ? "#fff" : d.textMuted,
+                fontFamily: MRP,
+                fontWeight: 700,
+                fontSize: 12,
+                cursor: "pointer",
+              }}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Key metrics */}
+      {(section === "overview" || section === "analytics") && (
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 14, marginBottom: 24 }}>
         {[
           { label: "Registered Users", val: stats.totalUsers.toLocaleString("en-IN"), icon: Users, col: "#c4501a" },
@@ -100,7 +135,9 @@ export default function AdminDashboard() {
           </Card>
         ))}
       </div>
+      )}
 
+      {(section === "overview" || section === "analytics") && (
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 16, marginBottom: 16 }}>
         <Card d={d} isDark={isDark} style={{ gridColumn: "span 2" }}>
           <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 16px" }}>Weekly Scans</p>
@@ -139,8 +176,10 @@ export default function AdminDashboard() {
           })}
         </Card>
       </div>
+      )}
 
       {/* User management table */}
+      {(section === "overview" || section === "users") && (
       <Card d={d} isDark={isDark}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 12 }}>
           <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", letterSpacing: "0.1em", margin: 0 }}>Registered Users</p>
@@ -189,6 +228,15 @@ export default function AdminDashboard() {
           </div>
         )}
       </Card>
+      )}
     </div>
+  );
+}
+
+export default function AdminDashboard() {
+  return (
+    <Suspense fallback={<div style={{ padding: 24 }}>Loading admin dashboard…</div>}>
+      <AdminDashboardInner />
+    </Suspense>
   );
 }

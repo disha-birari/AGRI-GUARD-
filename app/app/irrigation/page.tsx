@@ -118,10 +118,12 @@ export default function SmartIrrigationPage() {
         const next = l + 22; // +22 liters per second
         if (next >= totalFarmLiters) {
           setIsRunningDrip(false);
-          db.createFarmRecord({
+          db.logIrrigation({
             user_id: user?.id || null,
-            type: "Irrigation",
-            note: `Completed FAO-56 drip cycle on ${farmAcres} acres ${crop}: ${totalFarmLiters.toLocaleString()} L applied`,
+            crop,
+            farmAcres,
+            litersApplied: totalFarmLiters,
+            durationMinutes: recommendedMinutes,
           });
           toast.success(`💧 Drip cycle completed! ${totalFarmLiters.toLocaleString()} Liters logged to your Farm Records.`);
           return totalFarmLiters;

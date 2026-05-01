@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import type { ReactNode, CSSProperties } from "react";
 import { CheckCircle, Clock, AlertTriangle, MessageSquare, User, Eye } from "lucide-react";
 import { useTheme, useAuth } from "@/lib/context";
@@ -15,14 +16,20 @@ function Card({ children, style = {}, d, isDark }: { children: ReactNode; style?
   );
 }
 
-export default function ExpertDashboard() {
+function ExpertDashboardInner() {
   const { d, isDark } = useTheme();
   const { user } = useAuth();
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get("tab") === "chats" ? "chats" : "reviews";
   const [queue, setQueue] = useState<any[]>([]);
   const [activeReview, setActiveReview] = useState<any | null>(null);
   const [response, setResponse] = useState("");
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"reviews" | "chats">("reviews");
+  const [tab, setTab] = useState<"reviews" | "chats">(urlTab);
+
+  useEffect(() => {
+    setTab(urlTab);
+  }, [urlTab]);
   const [threads, setThreads] = useState<any[]>([]);
   const [selectedFarmerId, setSelectedFarmerId] = useState<string | null>(null);
   const [chatMessages, setChatMessages] = useState<any[]>([]);
@@ -351,5 +358,13 @@ export default function ExpertDashboard() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function ExpertDashboard() {
+  return (
+    <Suspense fallback={<div style={{ padding: 24 }}>Loading Expert Dashboard…</div>}>
+      <ExpertDashboardInner />
+    </Suspense>
   );
 }

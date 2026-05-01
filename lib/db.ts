@@ -462,6 +462,37 @@ export const db = {
     return newClaim;
   },
 
+  // --- IRRIGATION LOGS ---
+  async logIrrigation(log: {
+    user_id?: string | null;
+    crop: string;
+    farmAcres: number;
+    litersApplied: number;
+    durationMinutes: number;
+  }): Promise<void> {
+    const validUid = normalizeUuid(log.user_id);
+    if (supabase && validUid) {
+      try {
+        await supabase.from("irrigation_logs").insert([
+          {
+            user_id: validUid,
+            crop: log.crop,
+            farm_acres: log.farmAcres,
+            liters_applied: log.litersApplied,
+            duration_minutes: log.durationMinutes,
+          },
+        ]);
+      } catch {
+        // Ignore if table not migrated yet
+      }
+    }
+    await db.createFarmRecord({
+      user_id: log.user_id,
+      type: "Irrigation",
+      note: `Completed FAO-56 drip cycle on ${log.farmAcres} acres ${log.crop}: ${log.litersApplied.toLocaleString()} L (${log.durationMinutes} min)`,
+    });
+  },
+
   // --- EXPERT QUEUE ---
   async getExpertQueue(): Promise<ExpertQuery[]> {
     if (!supabase) {

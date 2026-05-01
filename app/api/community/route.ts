@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { supabase } from "@/lib/supabase";
 
 function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371; // Earth radius in km
+  const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
   const a =
@@ -14,7 +15,7 @@ function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: numbe
   return Number((R * c).toFixed(1));
 }
 
-let REGIONAL_OUTBREAK_CLUSTERS = [
+const REGIONAL_OUTBREAK_CLUSTERS = [
   { id: "c1", crop: "Tomato", disease: "Late Blight", lat: 20.0800, lon: 73.9200, location: "Ozar / Niphad Belt", severity: "high", cases: 18, advice: "High humidity will accelerate fungal spore spread. Spray preventive Trichoderma viride (5g/L) or Mancozeb today." },
   { id: "c2", crop: "Onion", disease: "Purple Blotch", lat: 20.1200, lon: 73.8100, location: "Dindori Agricultural Zone", severity: "medium", cases: 11, advice: "Morning dew index is high. Apply sulfur dust @ 3g/L or neem emulsion." },
   { id: "c3", crop: "Chilli", disease: "Leaf Curl / Thrips", lat: 19.8500, lon: 74.0100, location: "Sinnar Border", severity: "medium", cases: 14, advice: "Install yellow and blue sticky traps across field perimeter to monitor vector entry." },
@@ -28,18 +29,44 @@ export async function GET(req: NextRequest) {
     const userLon = Number(searchParams.get("lon")) || 73.7898;
     const radiusKm = Number(searchParams.get("radius")) || 35;
 
-    // Calculate real-time distances from the user's current GPS location
-    const outbreaksWithDistance = REGIONAL_OUTBREAK_CLUSTERS.map(cluster => {
-      const distance = calculateDistance(userLat, userLon, cluster.lat, cluster.lon);
-      return {
-        ...cluster,
-        distanceKm: distance,
-        isWithinRadius: distance <= radiusKm,
-        reportedTime: "Live satellite telemetry",
-      };
-    })
-    .filter(c => c.isWithinRadius)
-    .sort((a, b) => a.distanceKm - b.distanceKm);
+    let clusters = [...REGIONAL_OUTBREAK_CLUSTERS];
+
+    if (supabase) {
+      try {
+        const { data, error } = await supabase
+          .from("community_outbreaks")
+          .select("*")
+          .order("created_at", { ascending: false });
+        if (!error && data && data.length > 0) {
+          clusters = data.map((row: any) => ({
+            id: row.id,
+            crop: row.crop,
+            disease: row.disease,
+            lat: Number(row.lat),
+            lon: Number(row.lon),
+            location: row.location,
+            severity: row.severity,
+            cases: row.cases || 1,
+            advice: row.advice || "",
+          }));
+        }
+      } catch {
+        // Fallback to default clusters
+      }
+    }
+
+    const outbreaksWithDistance = clusters
+      .map(cluster => {
+        const distance = calculateDistance(userLat, userLon, cluster.lat, cluster.lon);
+        return {
+          ...cluster,
+          distanceKm: distance,
+          isWithinRadius: distance <= radiusKm,
+          reportedTime: "Live telemetry",
+        };
+      })
+      .filter(c => c.isWithinRadius)
+      .sort((a, b) => a.distanceKm - b.distanceKm);
 
     return NextResponse.json({
       userCoordinates: { lat: userLat, lon: userLon },
@@ -63,7 +90,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Crop and disease are required" }, { status: 400 });
     }
 
-    const latNum = Number(lat) || 19.9975 + (Math.random() - 0.5) * 0.15; // default near Nashik
+    const latNum = Number(lat) || 19.9975 + (Math.random() - 0.5) * 0.15;
     const lonNum = Number(lon) || 73.7898 + (Math.random() - 0.5) * 0.15;
 
     const newOutbreak = {
@@ -78,7 +105,15 @@ export async function POST(req: NextRequest) {
       advice: advice || `Outbreak of ${disease} in ${crop} detected. Clean tools and monitor moisture.`
     };
 
-    REGIONAL_OUTBREAK_CLUSTERS.unshift(newOutbreak);
+    if (supabase) {
+      try {
+        await supabase.from("community_outbreaks").insert([newOutbreak]);
+      } catch {
+        REGIONAL_OUTBREAK_CLUSTERS.unshift(newOutbreak);
+      }
+    } else {
+      REGIONAL_OUTBREAK_CLUSTERS.unshift(newOutbreak);
+    }
 
     return NextResponse.json({
       success: true,
@@ -89,4 +124,3 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Failed to report outbreak" }, { status: 500 });
   }
 }
-
