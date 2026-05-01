@@ -8,6 +8,7 @@ import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
 import { DISEASE_KNOWLEDGE } from "@/lib/data";
+import { foliarMLClassifier, type FoliarMLFeatures } from "@/lib/ml-classifier";
 import Image from "next/image";
 
 interface ScanResult {
@@ -21,6 +22,39 @@ interface ScanResult {
   chemicalTreatments?: string[];
   preventive?: string[];
   timeWindow?: string;
+  mlMetrics?: {
+    chlorophyllIndex?: number;
+    necrosisSpotRatio?: number;
+    foliageCoveragePercent?: number;
+    isLeafLike?: boolean;
+    source?: string;
+  };
+}
+
+async function extractClientPixelFeatures(imageSrc: string): Promise<FoliarMLFeatures | null> {
+  if (typeof window === "undefined") return null;
+  return new Promise(resolve => {
+    const img = new window.Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const w = 160;
+        const h = 160;
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return resolve(null);
+        ctx.drawImage(img, 0, 0, w, h);
+        const imageData = ctx.getImageData(0, 0, w, h);
+        resolve(foliarMLClassifier.analyzePixels(imageData.data, w, h, "Tomato"));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = imageSrc;
+  });
 }
 
 const MOCK_RESULTS: ScanResult[] = [
@@ -208,10 +242,11 @@ export default function DigitalDoctorScanner() {
     }, 120);
 
     try {
+      const pixelMetrics = await extractClientPixelFeatures(image);
       const res = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image }),
+        body: JSON.stringify({ image, pixelMetrics }),
       });
 
       if (!res.ok) {
@@ -237,6 +272,13 @@ export default function DigitalDoctorScanner() {
         chemicalTreatments: (data.chemicalTreatments?.length ? data.chemicalTreatments : matchedKnowledge.treatments.chemical),
         preventive: (data.preventive?.length ? data.preventive : matchedKnowledge.treatments.preventive),
         timeWindow: data.timeWindow || matchedKnowledge.treatments.timeWindow,
+        mlMetrics: data.mlMetrics || (pixelMetrics ? {
+          chlorophyllIndex: pixelMetrics.chlorophyllIndex,
+          necrosisSpotRatio: pixelMetrics.necrosisSpotRatio,
+          foliageCoveragePercent: pixelMetrics.foliageCoveragePercent,
+          isLeafLike: pixelMetrics.isLeafLike,
+          source: pixelMetrics.analysisMode,
+        } : undefined),
       };
 
       clearInterval(interval);
@@ -488,6 +530,22 @@ export default function DigitalDoctorScanner() {
                     {result.confidence}% Confidence
                   </span>
                 </div>
+
+                {result.mlMetrics && typeof result.mlMetrics.chlorophyllIndex === "number" && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                    <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 10, color: "#456348", background: "rgba(69,99,72,0.1)", padding: "3px 8px", borderRadius: 6 }}>
+                      Chlorophyll: {result.mlMetrics.chlorophyllIndex}%
+                    </span>
+                    <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 10, color: "#c4501a", background: "rgba(196,80,26,0.1)", padding: "3px 8px", borderRadius: 6 }}>
+                      Necrosis: {result.mlMetrics.necrosisSpotRatio}%
+                    </span>
+                    {typeof result.mlMetrics.foliageCoveragePercent === "number" && (
+                      <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 10, color: "#436464", background: "rgba(67,100,100,0.1)", padding: "3px 8px", borderRadius: 6 }}>
+                        Leaf Coverage: {result.mlMetrics.foliageCoveragePercent}%
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {result.confidence < 90 && (
                   <div style={{ marginTop: 10, padding: "9px 12px", borderRadius: 8, background: "rgba(67,100,100,0.1)", border: "1px solid rgba(67,100,100,0.25)", display: "flex", alignItems: "center", gap: 8 }}>

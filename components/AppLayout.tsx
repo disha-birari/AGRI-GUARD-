@@ -6,7 +6,7 @@ import {
   LayoutDashboard, Camera, Mic, CloudRain, IndianRupee,
   History, Bell, User, LogOut, Menu, X, Sun, Moon,
   Leaf, ChevronDown, ShieldCheck, Settings, Users,
-  ShoppingBag, TrendingDown, Tractor, Droplets, ShieldAlert
+  ShoppingBag, TrendingDown, Tractor, Droplets, ShieldAlert, FileScan
 } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
@@ -28,6 +28,7 @@ const FARMER_NAV: NavItem[] = [
   { label: "Expert Consult",     path: "/app/consultation",  icon: Users, badge: "Live", badgeCol: "#c4501a" },
   { label: "Crop Loss Claim",    path: "/app/insurance",     icon: ShieldAlert },
   { label: "Digital Doctor",     path: "/app/scanner",       icon: Camera },
+  { label: "OCR Label & Soil",   path: "/app/ocr",           icon: FileScan, badge: "OCR", badgeCol: "#7c3aed" },
   { label: "Agri-Voice",         path: "/app/voice",         icon: Mic },
   { label: "Weather Spray",      path: "/app/weather",       icon: CloudRain },
   { label: "Mandi-Pro",          path: "/app/markets",       icon: IndianRupee },
