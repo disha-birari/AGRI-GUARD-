@@ -33,7 +33,7 @@ const FARMER_NAV: NavItem[] = [
   { label: "Weather Spray",      path: "/app/weather",       icon: CloudRain },
   { label: "Mandi-Pro",          path: "/app/markets",       icon: IndianRupee },
   { label: "Season Report",      path: "/app/history",       icon: History },
-  { label: "Community Radar",    path: "/app/notifications", icon: Bell, badge: 3 },
+  { label: "Community Radar",    path: "/app/notifications", icon: Bell },
   { label: "My Profile",         path: "/app/profile",       icon: User },
 ];
 

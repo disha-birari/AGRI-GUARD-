@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Leaf, Eye, EyeOff, ArrowRight } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { DEMO_USERS } from "@/lib/data";
+import { db } from "@/lib/db";
 import { supabase } from "@/lib/supabase";
 import { PJS, MRP, shadow } from "@/lib/ds";
 
@@ -66,18 +67,36 @@ export default function Login() {
         setLoading(false);
       }
     } else {
-      // Local fallback
+      // Local multi-user login (registered accounts + demo accounts)
       setTimeout(() => {
-        const found = Object.values(DEMO_USERS).find(u => u.email === email);
-        if (found && password === "demo123") {
-          login(found);
-          const dest = found.role === "expert" ? "/expert/dashboard" : found.role === "admin" ? "/admin/dashboard" : "/app/dashboard";
+        let matched: any = null;
+        try {
+          const raw = window.localStorage.getItem("agriguard_local_credentials");
+          const creds = raw ? JSON.parse(raw) : [];
+          matched = creds.find(
+            (c: any) => c.email?.toLowerCase() === email.toLowerCase() && c.password === password
+          );
+        } catch {
+          // Ignore storage error
+        }
+
+        if (!matched) {
+          const demoMatch = Object.values(DEMO_USERS).find(
+            u => u.email.toLowerCase() === email.toLowerCase() && password === "demo123"
+          );
+          if (demoMatch) matched = demoMatch;
+        }
+
+        if (matched) {
+          const { password: _pw, ...userProfile } = matched;
+          login(userProfile);
+          const dest = userProfile.role === "expert" ? "/expert/dashboard" : userProfile.role === "admin" ? "/admin/dashboard" : "/app/dashboard";
           router.push(dest);
         } else {
-          setError("Invalid credentials. Try a demo account below.");
+          setError("Invalid credentials. Sign up for a new account or try a demo account below.");
           setLoading(false);
         }
-      }, 900);
+      }, 600);
     }
   };
 
@@ -104,10 +123,19 @@ export default function Login() {
   const demoLogin = (role: "farmer" | "expert" | "admin" | "buyer") => {
     setLoading(true);
     setTimeout(() => {
-      login(DEMO_USERS[role]);
+      const demo = DEMO_USERS[role];
+      db.registerLocalUser({
+        id: demo.id,
+        name: demo.name,
+        email: demo.email,
+        role: demo.role,
+        state: demo.state || "Maharashtra",
+        joined: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      });
+      login(demo);
       const dest = role === "expert" ? "/expert/dashboard" : role === "admin" ? "/admin/dashboard" : role === "buyer" ? "/app/direct" : "/app/dashboard";
       router.push(dest);
-    }, 600);
+    }, 500);
   };
 
   const inp = (val: string, onChange: (v: string) => void, placeholder: string, type = "text", extra?: ReactNode) => (
