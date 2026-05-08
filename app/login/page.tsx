@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ReactNode, FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Leaf, Eye, EyeOff, ArrowRight } from "lucide-react";
+import { Leaf, Eye, EyeOff, ArrowRight, Sprout, ShoppingBag, Microscope, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { DEMO_USERS } from "@/lib/data";
 import { db } from "@/lib/db";
@@ -21,6 +21,9 @@ export default function Login() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const primaryBtn = isDark ? "#34d399" : "#166534";
+  const primaryText = isDark ? "#052e16" : "#ffffff";
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
@@ -31,7 +34,7 @@ export default function Login() {
       try {
         const { data: authData, error: authErr } = await supabase.auth.signInWithPassword({
           email,
-          password
+          password,
         });
         if (authErr) throw authErr;
 
@@ -67,7 +70,6 @@ export default function Login() {
         setLoading(false);
       }
     } else {
-      // Local multi-user login (registered accounts + demo accounts)
       setTimeout(() => {
         let matched: any = null;
         try {
@@ -96,7 +98,7 @@ export default function Login() {
           setError("Invalid credentials. Sign up for a new account or try a demo account below.");
           setLoading(false);
         }
-      }, 600);
+      }, 450);
     }
   };
 
@@ -109,9 +111,7 @@ export default function Login() {
     try {
       const { error: oAuthErr } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: {
-          redirectTo: `${window.location.origin}/app/dashboard`,
-        }
+        options: { redirectTo: `${window.location.origin}/app/dashboard` },
       });
       if (oAuthErr) throw oAuthErr;
     } catch (err: any) {
@@ -135,15 +135,24 @@ export default function Login() {
       login(demo);
       const dest = role === "expert" ? "/expert/dashboard" : role === "admin" ? "/admin/dashboard" : role === "buyer" ? "/app/direct" : "/app/dashboard";
       router.push(dest);
-    }, 500);
+    }, 350);
   };
 
   const inp = (val: string, onChange: (v: string) => void, placeholder: string, type = "text", extra?: ReactNode) => (
     <div style={{ position: "relative" }}>
       <input
-        type={type} value={val} onChange={e => onChange(e.target.value)} placeholder={placeholder}
-        style={{ width: "100%", padding: "11px 14px", paddingRight: extra ? 44 : 14, borderRadius: 8, border: `1.5px solid ${d.border}`, background: isDark ? "rgba(255,248,245,0.05)" : "#feeade", color: d.text, fontFamily: MRP, fontSize: 14, outline: "none", boxSizing: "border-box" }}
-        onFocus={e => (e.target.style.borderColor = "#c4501a")}
+        type={type}
+        value={val}
+        onChange={e => onChange(e.target.value)}
+        placeholder={placeholder}
+        style={{
+          width: "100%", padding: "11px 14px", paddingRight: extra ? 42 : 14,
+          borderRadius: 8, border: `1px solid ${d.border}`,
+          background: d.bgAlt, color: d.text,
+          fontFamily: MRP, fontSize: 14, outline: "none", boxSizing: "border-box",
+          transition: "border-color 0.15s",
+        }}
+        onFocus={e => (e.target.style.borderColor = primaryBtn)}
         onBlur={e => (e.target.style.borderColor = d.border)}
       />
       {extra && <div style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)" }}>{extra}</div>}
@@ -151,124 +160,198 @@ export default function Login() {
   );
 
   return (
-    <div style={{ minHeight: "100vh", background: d.bg, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
-      {/* bg decoration */}
-      <div style={{ position: "fixed", inset: 0, pointerEvents: "none", backgroundImage: `radial-gradient(circle at 30% 20%, rgba(196,80,26,0.06) 0%, transparent 50%), radial-gradient(circle at 80% 80%, rgba(67,100,100,0.06) 0%, transparent 50%)` }} />
-
-      <div style={{ width: "100%", maxWidth: 420, position: "relative" }}>
-        {/* Logo */}
-        <div style={{ textAlign: "center", marginBottom: 32 }}>
-          <div style={{ display: "inline-flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
-            <div style={{ width: 40, height: 40, borderRadius: 11, background: "#c4501a", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 18px rgba(196,80,26,0.35)" }}>
-              <Leaf size={19} color="#fff" />
+    <div className="min-h-screen grid lg:grid-cols-2" style={{ background: d.bg }}>
+      {/* Left Brand Panel */}
+      <div
+        className="hidden lg:flex flex-col justify-between p-12"
+        style={{
+          background: "#0f1a14",
+          color: "#f3f5f3",
+          borderRight: "1px solid rgba(255,255,255,0.08)",
+        }}
+      >
+        <div>
+          <button
+            onClick={() => router.push("/")}
+            style={{ display: "inline-flex", alignItems: "center", gap: 10, background: "transparent", border: "none", cursor: "pointer", padding: 0 }}
+          >
+            <div style={{ width: 34, height: 34, borderRadius: 8, background: "#166534", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <Leaf size={17} color="#fff" />
             </div>
-            <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 22, color: d.text, letterSpacing: "-0.01em" }}>AgriGuard</span>
-          </div>
-          <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: 0 }}>Sign in to your farmer account</p>
+            <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 19, color: "#f3f5f3", letterSpacing: "-0.02em" }}>AgriGuard</span>
+          </button>
         </div>
 
-        {/* Card */}
-        <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 18, padding: 32, boxShadow: shadow(isDark, 2) }}>
-          <h2 style={{ fontFamily: PJS, fontWeight: 700, fontSize: 20, color: d.text, margin: "0 0 24px" }}>Welcome back</h2>
+        <div style={{ maxWidth: 440 }}>
+          <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11.5, color: "#34d399", letterSpacing: "0.08em", textTransform: "uppercase", margin: "0 0 14px" }}>
+            Precision Agronomy Platform
+          </p>
+          <h1 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 36, lineHeight: 1.12, letterSpacing: "-0.025em", color: "#ffffff", margin: "0 0 18px" }}>
+            Every field insight, market signal, and spray window in one workspace.
+          </h1>
+          <p style={{ fontFamily: MRP, fontSize: 15, lineHeight: 1.65, color: "#9ca89f", margin: "0 0 28px" }}>
+            Isolated per-user data records, offline-capable AI agronomy, and role-based collaboration between farmers and plant pathologists.
+          </p>
 
-          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <div>
-              <label style={{ fontFamily: MRP, fontWeight: 600, fontSize: 13, color: d.textSub, display: "block", marginBottom: 6 }}>Email address</label>
-              {inp(email, setEmail, "ramesh@farm.in", "email")}
-            </div>
-            <div>
-              <label style={{ fontFamily: MRP, fontWeight: 600, fontSize: 13, color: d.textSub, display: "block", marginBottom: 6 }}>Password</label>
-              {inp(password, setPassword, "••••••••", showPass ? "text" : "password",
-                <button type="button" onClick={() => setShowPass(!showPass)} style={{ background: "transparent", border: "none", cursor: "pointer", color: d.textMuted, padding: 0, display: "flex" }}>
-                  {showPass ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
-              )}
-            </div>
-
-            {error && (
-              <div style={{ padding: "10px 14px", borderRadius: 8, background: "rgba(186,26,26,0.08)", border: "1px solid rgba(186,26,26,0.2)" }}>
-                <p style={{ fontFamily: MRP, fontSize: 13, color: "#ba1a1a", margin: 0 }}>{error}</p>
-              </div>
-            )}
-
-            <button type="submit" disabled={loading} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "13px", borderRadius: 8, background: loading ? d.border : "#c4501a", color: "#fff", fontFamily: PJS, fontWeight: 700, fontSize: 15, border: "none", cursor: loading ? "not-allowed" : "pointer", transition: "opacity 0.2s", marginTop: 4 }}>
-              {loading ? "Signing in..." : <><span>Sign In</span><ArrowRight size={15} /></>}
-            </button>
-          </form>
-
-          {/* Google Sign-in button (if Supabase is active) */}
-          {supabase && (
-            <button
-              type="button"
-              onClick={handleGoogleLogin}
-              disabled={loading}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 10,
-                padding: "12px",
-                borderRadius: 8,
-                border: `1.5px solid ${d.border}`,
-                background: "transparent",
-                color: d.text,
-                fontFamily: PJS,
-                fontWeight: 600,
-                fontSize: 14,
-                cursor: loading ? "not-allowed" : "pointer",
-                marginTop: 10,
-                width: "100%",
-                transition: "background 0.2s"
-              }}
-              onMouseEnter={e => !loading && (e.currentTarget.style.background = isDark ? "rgba(255,248,245,0.06)" : "rgba(196,80,26,0.05)")}
-              onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" style={{ flexShrink: 0 }}>
-                <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
-                <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
-                <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05" />
-                <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335" />
-              </svg>
-              <span>Continue with Google</span>
-            </button>
-          )}
-
-          {/* Divider */}
-          <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "22px 0" }}>
-            <div style={{ flex: 1, height: 1, background: d.border }} />
-            <span style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted }}>Quick Demo Access</span>
-            <div style={{ flex: 1, height: 1, background: d.border }} />
-          </div>
-
-          {/* Demo buttons */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {[
-              { role: "farmer" as const, label: "👨‍🌾  Demo as Farmer", color: "#c4501a", sub: "Ramesh Kumar · Nashik, MH" },
-              { role: "buyer"  as const, label: "🛒  Demo as Consumer / Buyer", color: "#456348", sub: "Ananya Deshmukh · Direct Farm Market" },
-              { role: "expert" as const, label: "🔬  Demo as Expert", color: "#436464", sub: "Dr. Priya Sharma · Agronomist" },
-              { role: "admin"  as const, label: "⚙️   Demo as Admin",  color: "#8b5e3c", sub: "Admin User · Full Access" },
-            ].map(({ role, label, color, sub }) => (
-              <button key={role} onClick={() => demoLogin(role)} disabled={loading} style={{ padding: "11px 14px", borderRadius: 9, border: `1.5px solid ${color}30`, background: `${color}08`, cursor: "pointer", textAlign: "left", transition: "all 0.15s" }}
-                onMouseEnter={e => (e.currentTarget.style.background = `${color}14`)}
-                onMouseLeave={e => (e.currentTarget.style.background = `${color}08`)}>
-                <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13, color: d.text, margin: "0 0 1px" }}>{label}</p>
-                <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: 0 }}>{sub}</p>
-              </button>
+              "Pixel-level foliar disease diagnosis + dual treatment plans",
+              "9-language ICAR RAG voice advisor with automatic module routing",
+              "FAO-56 Penman-Monteith drip ledger & AGMARKNET arbitrage",
+            ].map((item) => (
+              <div key={item} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <CheckCircle2 size={16} color="#34d399" style={{ flexShrink: 0 }} />
+                <span style={{ fontFamily: MRP, fontSize: 13.5, color: "#d4ddd7" }}>{item}</span>
+              </div>
             ))}
           </div>
         </div>
 
-        <p style={{ textAlign: "center", fontFamily: MRP, fontSize: 13, color: d.textMuted, marginTop: 20 }}>
-          Don't have an account?{" "}
-          <button onClick={() => router.push("/signup")} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#c4501a", fontFamily: PJS, fontWeight: 700, fontSize: 13 }}>
-            Create one free
-          </button>
+        <p style={{ fontFamily: MRP, fontSize: 12.5, color: "#6f7d73", margin: 0 }}>
+          © {new Date().getFullYear()} AgriGuard · Precision Crop Intelligence
         </p>
-        <p style={{ textAlign: "center", fontFamily: MRP, fontSize: 12, color: d.textMuted, marginTop: 8 }}>
-          <button onClick={() => router.push("/")} style={{ background: "transparent", border: "none", cursor: "pointer", color: d.textMuted, fontFamily: MRP, fontSize: 12 }}>
-            ← Back to home
-          </button>
-        </p>
+      </div>
+
+      {/* Right Auth Form */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 20px" }}>
+        <div style={{ width: "100%", maxWidth: 440 }}>
+          <div className="lg:hidden" style={{ marginBottom: 24 }}>
+            <button
+              onClick={() => router.push("/")}
+              style={{ display: "inline-flex", alignItems: "center", gap: 9, background: "transparent", border: "none", cursor: "pointer", padding: 0 }}
+            >
+              <div style={{ width: 32, height: 32, borderRadius: 8, background: "#166534", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <Leaf size={16} color="#fff" />
+              </div>
+              <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 18, color: d.text }}>AgriGuard</span>
+            </button>
+          </div>
+
+          <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, padding: 28, boxShadow: shadow(isDark, 2) }}>
+            <div style={{ marginBottom: 22 }}>
+              <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 22, color: d.text, margin: "0 0 6px", letterSpacing: "-0.02em" }}>
+                Sign in to AgriGuard
+              </h2>
+              <p style={{ fontFamily: MRP, fontSize: 13.5, color: d.textMuted, margin: 0 }}>
+                Access your farm ledger, diagnostics, and market intelligence.
+              </p>
+            </div>
+
+            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div>
+                <label style={{ fontFamily: MRP, fontWeight: 600, fontSize: 12.5, color: d.textSub, display: "block", marginBottom: 6 }}>
+                  Email address
+                </label>
+                {inp(email, setEmail, "ramesh@farm.in", "email")}
+              </div>
+              <div>
+                <label style={{ fontFamily: MRP, fontWeight: 600, fontSize: 12.5, color: d.textSub, display: "block", marginBottom: 6 }}>
+                  Password
+                </label>
+                {inp(password, setPassword, "••••••••", showPass ? "text" : "password",
+                  <button type="button" onClick={() => setShowPass(!showPass)} style={{ background: "transparent", border: "none", cursor: "pointer", color: d.textMuted, padding: 0, display: "flex" }}>
+                    {showPass ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                )}
+              </div>
+
+              {error && (
+                <div style={{ padding: "10px 12px", borderRadius: 8, background: "rgba(185,28,28,0.08)", border: "1px solid rgba(185,28,28,0.2)" }}>
+                  <p style={{ fontFamily: MRP, fontSize: 12.5, color: d.error, margin: 0 }}>{error}</p>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                style={{
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+                  padding: "12px", borderRadius: 8, border: "none",
+                  background: loading ? d.bgMuted : primaryBtn,
+                  color: loading ? d.textMuted : primaryText,
+                  fontFamily: PJS, fontWeight: 700, fontSize: 14, cursor: loading ? "not-allowed" : "pointer",
+                  marginTop: 4,
+                }}
+              >
+                {loading ? "Signing in…" : <><span>Sign in</span><ArrowRight size={15} /></>}
+              </button>
+            </form>
+
+            {supabase && (
+              <button
+                type="button"
+                onClick={handleGoogleLogin}
+                disabled={loading}
+                style={{
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: 10,
+                  padding: "11px", borderRadius: 8, border: `1px solid ${d.border}`,
+                  background: "transparent", color: d.text, fontFamily: PJS, fontWeight: 600, fontSize: 13.5,
+                  cursor: loading ? "not-allowed" : "pointer", marginTop: 10, width: "100%",
+                }}
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" style={{ flexShrink: 0 }}>
+                  <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
+                  <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
+                  <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05" />
+                  <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335" />
+                </svg>
+                <span>Continue with Google</span>
+              </button>
+            )}
+
+            <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "20px 0 14px" }}>
+              <div style={{ flex: 1, height: 1, background: d.border }} />
+              <span style={{ fontFamily: MRP, fontSize: 11.5, fontWeight: 700, color: d.textMuted, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                Quick Demo Access
+              </span>
+              <div style={{ flex: 1, height: 1, background: d.border }} />
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              {[
+                { role: "farmer" as const, label: "Farmer", sub: "Ramesh Kumar", icon: Sprout, color: "#166534" },
+                { role: "buyer"  as const, label: "Direct Buyer", sub: "Ananya Deshmukh", icon: ShoppingBag, color: "#0f766e" },
+                { role: "expert" as const, label: "Agronomist", sub: "Dr. Priya Sharma", icon: Microscope, color: "#c2410c" },
+                { role: "admin"  as const, label: "Admin", sub: "Operations Console", icon: ShieldCheck, color: "#4338ca" },
+              ].map((item) => (
+                <button
+                  key={item.role}
+                  type="button"
+                  onClick={() => demoLogin(item.role)}
+                  disabled={loading}
+                  style={{
+                    padding: "10px 12px", borderRadius: 9,
+                    border: `1px solid ${d.border}`, background: d.bgAlt,
+                    cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: 9,
+                    transition: "border-color 0.15s",
+                  }}
+                  onMouseEnter={e => (e.currentTarget.style.borderColor = item.color)}
+                  onMouseLeave={e => (e.currentTarget.style.borderColor = d.border)}
+                >
+                  <div style={{ width: 28, height: 28, borderRadius: 7, background: `${item.color}16`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                    <item.icon size={14} color={item.color} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 12.5, color: d.text, margin: 0 }}>{item.label}</p>
+                    <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.sub}</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 18 }}>
+            <button onClick={() => router.push("/")} style={{ background: "transparent", border: "none", cursor: "pointer", color: d.textMuted, fontFamily: MRP, fontSize: 12.5 }}>
+              ← Back to home
+            </button>
+            <p style={{ fontFamily: MRP, fontSize: 12.5, color: d.textMuted, margin: 0 }}>
+              New here?{" "}
+              <button onClick={() => router.push("/signup")} style={{ background: "transparent", border: "none", cursor: "pointer", color: primaryBtn, fontFamily: PJS, fontWeight: 700, fontSize: 12.5 }}>
+                Create account
+              </button>
+            </p>
+          </div>
+        </div>
       </div>
     </div>
   );

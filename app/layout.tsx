@@ -1,12 +1,19 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, Manrope, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/lib/context";
 import { Toaster } from "@/components/ui/sonner";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-plus-jakarta",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+});
+
+const manrope = Manrope({
+  variable: "--font-manrope",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
 const geistMono = Geist_Mono({
@@ -15,8 +22,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AgriGuard - AI Farming Companion",
-  description: "AI farming companion for crop diagnosis, weather-smart treatment, and live mandi prices.",
+  title: "AgriGuard — Precision Crop Intelligence & Mandi Platform",
+  description: "Clinical-grade crop disease diagnosis, multilingual ICAR agronomy advisor, FAO-56 irrigation ledger, and live AGMARKNET mandi arbitrage.",
 };
 
 export default function RootLayout({
@@ -27,7 +34,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${plusJakarta.variable} ${manrope.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <Providers>
@@ -38,4 +45,3 @@ export default function RootLayout({
     </html>
   );
 }
-

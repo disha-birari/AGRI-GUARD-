@@ -6,7 +6,7 @@ import {
   LayoutDashboard, Camera, Mic, CloudRain, IndianRupee,
   History, Bell, User, LogOut, Menu, X, Sun, Moon,
   Leaf, ChevronDown, ShieldCheck, Settings, Users,
-  ShoppingBag, TrendingDown, Tractor, Droplets, ShieldAlert, FileScan
+  ShoppingBag, TrendingDown, Tractor, Droplets, ShieldAlert, FileScan, Plus
 } from "lucide-react";
 import { useAuth, useTheme, type Role } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
@@ -16,38 +16,77 @@ interface NavItem {
   label: string;
   path: string;
   icon: ElementType;
-  badge?: string | number;
-  badgeCol?: string;
+  badge?: string;
 }
 
-const FARMER_NAV: NavItem[] = [
-  { label: "Main Hub",           path: "/app/dashboard",     icon: LayoutDashboard },
-  { label: "Kisan-to-Kitchen",   path: "/app/direct",        icon: ShoppingBag, badge: "Direct", badgeCol: "#456348" },
-  { label: "Glut Early Warning", path: "/app/glut-forecast", icon: TrendingDown, badge: "AI", badgeCol: "#ba1a1a" },
-  { label: "Krishi-Share Rent",  path: "/app/machinery",     icon: Tractor },
-  { label: "Smart Drip Ledger",  path: "/app/irrigation",    icon: Droplets },
-  { label: "Expert Consult",     path: "/app/consultation",  icon: Users, badge: "Live", badgeCol: "#c4501a" },
-  { label: "Crop Loss Claim",    path: "/app/insurance",     icon: ShieldAlert },
-  { label: "Digital Doctor",     path: "/app/scanner",       icon: Camera },
-  { label: "OCR Label & Soil",   path: "/app/ocr",           icon: FileScan, badge: "OCR", badgeCol: "#7c3aed" },
-  { label: "Agri-Voice",         path: "/app/voice",         icon: Mic },
-  { label: "Weather Spray",      path: "/app/weather",       icon: CloudRain },
-  { label: "Mandi-Pro",          path: "/app/markets",       icon: IndianRupee },
-  { label: "Season Report",      path: "/app/history",       icon: History },
-  { label: "Community Radar",    path: "/app/notifications", icon: Bell },
-  { label: "My Profile",         path: "/app/profile",       icon: User },
+interface NavGroup {
+  title: string;
+  items: NavItem[];
+}
+
+const FARMER_GROUPS: NavGroup[] = [
+  {
+    title: "Overview",
+    items: [
+      { label: "Main Hub",        path: "/app/dashboard",     icon: LayoutDashboard },
+      { label: "Season Report",   path: "/app/history",       icon: History },
+      { label: "Community Radar", path: "/app/notifications", icon: Bell },
+    ],
+  },
+  {
+    title: "Diagnostics & AI",
+    items: [
+      { label: "Digital Doctor",   path: "/app/scanner",      icon: Camera },
+      { label: "OCR Label & Soil", path: "/app/ocr",          icon: FileScan, badge: "OCR" },
+      { label: "Agri-Voice",       path: "/app/voice",        icon: Mic },
+      { label: "Expert Consult",   path: "/app/consultation", icon: Users, badge: "Live" },
+    ],
+  },
+  {
+    title: "Farm Operations",
+    items: [
+      { label: "Smart Drip Ledger", path: "/app/irrigation", icon: Droplets },
+      { label: "Weather Spray",     path: "/app/weather",    icon: CloudRain },
+      { label: "Krishi-Share Rent", path: "/app/machinery",  icon: Tractor },
+      { label: "Crop Loss Claim",   path: "/app/insurance",  icon: ShieldAlert },
+    ],
+  },
+  {
+    title: "Markets & Trade",
+    items: [
+      { label: "Mandi-Pro",          path: "/app/markets",       icon: IndianRupee },
+      { label: "Kisan-to-Kitchen",   path: "/app/direct",        icon: ShoppingBag },
+      { label: "Glut Early Warning", path: "/app/glut-forecast", icon: TrendingDown },
+    ],
+  },
+  {
+    title: "Account",
+    items: [
+      { label: "My Profile", path: "/app/profile", icon: User },
+    ],
+  },
 ];
 
-const EXPERT_NAV: NavItem[] = [
-  { label: "Dashboard",        path: "/expert/dashboard?tab=reviews", icon: LayoutDashboard },
-  { label: "Review Scans",     path: "/expert/dashboard?tab=reviews", icon: ShieldCheck },
-  { label: "Live Farmer Chat", path: "/expert/dashboard?tab=chats",   icon: Users },
+const EXPERT_GROUPS: NavGroup[] = [
+  {
+    title: "Agronomist Queue",
+    items: [
+      { label: "Dashboard",        path: "/expert/dashboard?tab=reviews", icon: LayoutDashboard },
+      { label: "Review Scans",     path: "/expert/dashboard?tab=reviews", icon: ShieldCheck },
+      { label: "Live Farmer Chat", path: "/expert/dashboard?tab=chats",   icon: Users },
+    ],
+  },
 ];
 
-const ADMIN_NAV: NavItem[] = [
-  { label: "Dashboard", path: "/admin/dashboard?section=overview",  icon: LayoutDashboard },
-  { label: "Users",     path: "/admin/dashboard?section=users",     icon: Users },
-  { label: "Analytics", path: "/admin/dashboard?section=analytics", icon: Settings },
+const ADMIN_GROUPS: NavGroup[] = [
+  {
+    title: "Operations",
+    items: [
+      { label: "Dashboard", path: "/admin/dashboard?section=overview",  icon: LayoutDashboard },
+      { label: "Users",     path: "/admin/dashboard?section=users",     icon: Users },
+      { label: "Analytics", path: "/admin/dashboard?section=analytics", icon: Settings },
+    ],
+  },
 ];
 
 const LANGS: UILang[] = ["English", "हिंदी", "தமிழ்", "తెలుగు", "मराठी"];
@@ -88,91 +127,114 @@ export default function AppLayout({
     );
   }
 
-  const nav =
-    user.role === "expert" ? EXPERT_NAV :
-    user.role === "admin"  ? ADMIN_NAV  : FARMER_NAV;
+  const groups =
+    user.role === "expert" ? EXPERT_GROUPS :
+    user.role === "admin"  ? ADMIN_GROUPS  : FARMER_GROUPS;
+
+  const allItems = groups.flatMap(g => g.items);
+  const currentNavItem = allItems.find(item => {
+    const base = item.path.split("?")[0];
+    return pathname === base || (base !== "/app/dashboard" && base !== "/expert/dashboard" && base !== "/admin/dashboard" && pathname.startsWith(base));
+  });
+  const currentTitle = currentNavItem ? t(currentNavItem.label) : "AgriGuard";
 
   const handleLogout = () => {
     logout();
     router.push("/");
   };
 
+  const primaryBtn = isDark ? "#34d399" : "#166534";
+  const primaryText = isDark ? "#052e16" : "#ffffff";
+
   const sidebarContent = (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      {/* Logo */}
-      <div style={{ padding: "20px 20px 16px", borderBottom: "1px solid rgba(255,248,245,0.08)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{ width: 34, height: 34, borderRadius: 9, background: "#c4501a", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <Leaf size={16} color="#fff" />
+      {/* Brand Header */}
+      <div style={{ padding: "18px 18px 14px", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+        <button
+          onClick={() => router.push("/")}
+          style={{ display: "flex", alignItems: "center", gap: 10, background: "transparent", border: "none", cursor: "pointer", padding: 0, textAlign: "left" }}
+        >
+          <div style={{ width: 32, height: 32, borderRadius: 8, background: "#166534", display: "flex", alignItems: "center", justifyContent: "center", border: "1px solid rgba(52,211,153,0.35)" }}>
+            <Leaf size={15} color="#fff" />
           </div>
           <div>
-            <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 16, color: "#fff8f5", margin: 0, lineHeight: 1 }}>AgriGuard</p>
-            <p style={{ fontFamily: MRP, fontSize: 10, color: "rgba(255,248,245,0.45)", margin: 0, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+            <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 15.5, color: "#f3f5f3", margin: 0, lineHeight: 1.1, letterSpacing: "-0.02em" }}>
+              AgriGuard
+            </p>
+            <p style={{ fontFamily: MRP, fontSize: 10.5, fontWeight: 600, color: "#8b978e", margin: "2px 0 0", textTransform: "uppercase", letterSpacing: "0.06em" }}>
               {t(user.role === "expert" ? "Expert Portal" : user.role === "admin" ? "Admin Panel" : "Farmer Portal")}
             </p>
           </div>
-        </div>
+        </button>
       </div>
 
-      {/* Nav */}
+      {/* Grouped Navigation */}
       <nav style={{ flex: 1, padding: "12px 10px", overflowY: "auto" }}>
-        {nav.map((item) => {
-          const itemBasePath = item.path.split("?")[0];
-          const active = pathname === itemBasePath || (itemBasePath !== "/app/dashboard" && itemBasePath !== "/expert/dashboard" && itemBasePath !== "/admin/dashboard" && pathname.startsWith(itemBasePath));
-          return (
-            <button
-              key={item.path + item.label}
-              onClick={() => { router.push(item.path); setSidebarOpen(false); }}
-              style={{
-                width: "100%", display: "flex", alignItems: "center", gap: 10,
-                padding: "10px 12px", borderRadius: 9, border: "none",
-                marginBottom: 2, cursor: "pointer", textAlign: "left",
-                background: active ? "rgba(196,80,26,0.9)" : "transparent",
-                color: active ? "#fff" : "rgba(255,248,245,0.65)",
-                transition: "all 0.15s",
-                position: "relative",
-              }}
-              onMouseEnter={e => { if (!active) (e.currentTarget.style.background = "rgba(255,248,245,0.08)"); }}
-              onMouseLeave={e => { if (!active) (e.currentTarget.style.background = "transparent"); }}
-            >
-              <item.icon size={17} />
-              <span style={{ fontFamily: MRP, fontWeight: 600, fontSize: 14, flex: 1 }}>{t(item.label)}</span>
-              {item.badge && !active && (
-                <span style={{ 
-                  padding: typeof item.badge === "string" ? "1px 7px" : "0",
-                  height: 18, 
-                  minWidth: 18,
-                  borderRadius: 999, 
-                  background: item.badgeCol || "#c4501a", 
-                  color: "#fff", 
-                  fontFamily: PJS, 
-                  fontWeight: 800, 
-                  fontSize: 10, 
-                  display: "flex", 
-                  alignItems: "center", 
-                  justifyContent: "center" 
-                }}>
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
+        {groups.map((group) => (
+          <div key={group.title} style={{ marginBottom: 16 }}>
+            <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 10, color: "rgba(255,255,255,0.38)", textTransform: "uppercase", letterSpacing: "0.09em", padding: "0 10px", margin: "0 0 6px" }}>
+              {group.title}
+            </p>
+            {group.items.map((item) => {
+              const itemBasePath = item.path.split("?")[0];
+              const active = pathname === itemBasePath || (itemBasePath !== "/app/dashboard" && itemBasePath !== "/expert/dashboard" && itemBasePath !== "/admin/dashboard" && pathname.startsWith(itemBasePath));
+              return (
+                <button
+                  key={item.path + item.label}
+                  onClick={() => { router.push(item.path); setSidebarOpen(false); }}
+                  style={{
+                    width: "100%", display: "flex", alignItems: "center", gap: 10,
+                    padding: "8px 10px", borderRadius: 8, border: "none",
+                    marginBottom: 2, cursor: "pointer", textAlign: "left",
+                    background: active ? "rgba(52,211,153,0.14)" : "transparent",
+                    color: active ? "#ffffff" : "rgba(243,245,243,0.68)",
+                    transition: "background 0.15s, color 0.15s",
+                    position: "relative",
+                  }}
+                  onMouseEnter={e => { if (!active) e.currentTarget.style.background = "rgba(255,255,255,0.06)"; }}
+                  onMouseLeave={e => { if (!active) e.currentTarget.style.background = "transparent"; }}
+                >
+                  {active && (
+                    <span style={{ position: "absolute", left: 0, top: 6, bottom: 6, width: 3, borderRadius: "0 3px 3px 0", background: "#34d399" }} />
+                  )}
+                  <item.icon size={16} color={active ? "#34d399" : "rgba(243,245,243,0.58)"} style={{ flexShrink: 0 }} />
+                  <span style={{ fontFamily: MRP, fontWeight: active ? 700 : 500, fontSize: 13.5, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {t(item.label)}
+                  </span>
+                  {item.badge && (
+                    <span style={{
+                      padding: "1px 7px", borderRadius: 5,
+                      background: active ? "rgba(52,211,153,0.22)" : "rgba(255,255,255,0.08)",
+                      color: active ? "#34d399" : "rgba(255,255,255,0.7)",
+                      fontFamily: PJS, fontWeight: 700, fontSize: 10, letterSpacing: "0.02em",
+                    }}>
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ))}
       </nav>
 
-      {/* User card */}
-      <div style={{ padding: 10, borderTop: "1px solid rgba(255,248,245,0.08)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 9, background: "rgba(255,248,245,0.06)" }}>
-          <div style={{ width: 34, height: 34, borderRadius: "50%", background: user.role === "expert" ? "#436464" : user.role === "admin" ? "#456348" : "#c4501a", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: PJS, fontWeight: 800, fontSize: 12, color: "#fff", flexShrink: 0 }}>
+      {/* User Footer */}
+      <div style={{ padding: 10, borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px", borderRadius: 9, background: "rgba(255,255,255,0.05)" }}>
+          <div style={{ width: 32, height: 32, borderRadius: 8, background: "#166534", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: PJS, fontWeight: 800, fontSize: 11.5, color: "#fff", flexShrink: 0 }}>
             {user.avatar}
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13, color: "#fff8f5", margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user.name}</p>
-            <p style={{ fontFamily: MRP, fontSize: 11, color: "rgba(255,248,245,0.45)", margin: 0, textTransform: "capitalize" }}>{user.role}</p>
+            <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 12.5, color: "#f3f5f3", margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user.name}</p>
+            <p style={{ fontFamily: MRP, fontSize: 11, color: "#8b978e", margin: 0, textTransform: "capitalize" }}>{user.role}</p>
           </div>
-          <button onClick={handleLogout} title="Logout" style={{ background: "transparent", border: "none", cursor: "pointer", color: "rgba(255,248,245,0.4)", padding: 4, borderRadius: 6, transition: "color 0.15s" }}
-            onMouseEnter={e => (e.currentTarget.style.color = "#c4501a")}
-            onMouseLeave={e => (e.currentTarget.style.color = "rgba(255,248,245,0.4)")}>
+          <button
+            onClick={handleLogout}
+            title="Logout"
+            style={{ background: "transparent", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.48)", padding: 4, borderRadius: 6 }}
+            onMouseEnter={e => (e.currentTarget.style.color = "#fca5a5")}
+            onMouseLeave={e => (e.currentTarget.style.color = "rgba(255,255,255,0.48)")}
+          >
             <LogOut size={15} />
           </button>
         </div>
@@ -182,17 +244,17 @@ export default function AppLayout({
 
   return (
     <div style={{ display: "flex", height: "100vh", background: d.bg, overflow: "hidden", width: "100vw" }}>
-      {/* Desktop sidebar */}
-      <aside className="hidden md:block" style={{ width: 240, flexShrink: 0, background: isDark ? "#140a04" : "#2d1a0e", height: "100%", overflowY: "auto" }}>
+      {/* Desktop Sidebar */}
+      <aside className="hidden md:block" style={{ width: 248, flexShrink: 0, background: d.sidebar, height: "100%", overflowY: "auto", borderRight: "1px solid rgba(255,255,255,0.06)" }}>
         {sidebarContent}
       </aside>
 
-      {/* Mobile sidebar overlay */}
+      {/* Mobile Sidebar Drawer */}
       {sidebarOpen && (
         <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex" }}>
-          <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.5)" }} onClick={() => setSidebarOpen(false)} />
-          <aside style={{ position: "relative", zIndex: 1, width: 256, background: isDark ? "#140a04" : "#2d1a0e", height: "100%", overflowY: "auto", flexShrink: 0 }}>
-            <button onClick={() => setSidebarOpen(false)} style={{ position: "absolute", top: 16, right: 14, background: "transparent", border: "none", cursor: "pointer", color: "rgba(255,248,245,0.6)", padding: 4 }}>
+          <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.55)", backdropFilter: "blur(2px)" }} onClick={() => setSidebarOpen(false)} />
+          <aside style={{ position: "relative", zIndex: 1, width: 264, background: d.sidebar, height: "100%", overflowY: "auto", flexShrink: 0 }}>
+            <button onClick={() => setSidebarOpen(false)} style={{ position: "absolute", top: 16, right: 14, background: "transparent", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.65)", padding: 4 }}>
               <X size={18} />
             </button>
             {sidebarContent}
@@ -200,33 +262,68 @@ export default function AppLayout({
         </div>
       )}
 
-      {/* Main */}
+      {/* Main Content Area */}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, height: "100vh" }}>
-        {/* Top Navbar */}
-        <header style={{ height: 60, borderBottom: `1px solid ${d.border}`, background: d.card, display: "flex", alignItems: "center", padding: "0 20px", gap: 12, flexShrink: 0, boxShadow: shadow(isDark, 1) }}>
-          <button className="md:hidden" onClick={() => setSidebarOpen(true)} style={{ background: "transparent", border: "none", cursor: "pointer", color: d.textMuted, padding: 4 }}>
+        {/* Contextual Top Bar */}
+        <header style={{ height: 60, borderBottom: `1px solid ${d.border}`, background: d.card, display: "flex", alignItems: "center", padding: "0 24px", gap: 12, flexShrink: 0 }}>
+          <button className="md:hidden" onClick={() => setSidebarOpen(true)} style={{ background: "transparent", border: "none", cursor: "pointer", color: d.textSub, padding: 4 }}>
             <Menu size={20} />
           </button>
 
-          <div className="hidden md:flex" style={{ alignItems: "center", gap: 8 }}>
-            <div style={{ width: 26, height: 26, borderRadius: 7, background: "#c4501a", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <Leaf size={13} color="#fff" />
-            </div>
-            <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 16, color: d.text, letterSpacing: "-0.01em" }}>AGRI-GUARD</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+            <span style={{ fontFamily: PJS, fontWeight: 700, fontSize: 15, color: d.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {currentTitle}
+            </span>
+            {user.district && (
+              <span className="hidden sm:inline-block" style={{ fontFamily: MRP, fontSize: 11.5, fontWeight: 600, color: d.textMuted, padding: "2px 8px", borderRadius: 5, background: d.bgAlt, border: `1px solid ${d.border}` }}>
+                {user.district}{user.state ? `, ${user.state}` : ""}
+              </span>
+            )}
           </div>
 
           <div style={{ flex: 1 }} />
 
-          {/* Language selector */}
+          {user.role === "farmer" && pathname !== "/app/scanner" && (
+            <button
+              onClick={() => router.push("/app/scanner")}
+              className="hidden sm:inline-flex"
+              style={{
+                alignItems: "center", gap: 6, padding: "7px 13px", borderRadius: 7, border: "none",
+                background: primaryBtn, color: primaryText,
+                fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer",
+              }}
+            >
+              <Plus size={14} /> New Scan
+            </button>
+          )}
+
+          {/* Language Selector */}
           <div style={{ position: "relative" }}>
-            <button onClick={() => setLangOpen(!langOpen)} style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 12px", borderRadius: 7, border: `1px solid ${d.border}`, background: "transparent", cursor: "pointer", color: d.textMuted }}>
-              <span style={{ fontFamily: MRP, fontSize: 13, fontWeight: 600 }}>{uiLang.slice(0, 3)}</span>
-              <ChevronDown size={12} />
+            <button
+              onClick={() => setLangOpen(!langOpen)}
+              style={{
+                display: "flex", alignItems: "center", gap: 6, padding: "6px 11px",
+                borderRadius: 7, border: `1px solid ${d.border}`, background: d.bgAlt,
+                cursor: "pointer", color: d.textSub,
+              }}
+            >
+              <span style={{ fontFamily: MRP, fontSize: 12.5, fontWeight: 600 }}>{uiLang}</span>
+              <ChevronDown size={13} />
             </button>
             {langOpen && (
-              <div style={{ position: "absolute", top: "calc(100% + 6px)", right: 0, background: d.card, border: `1px solid ${d.border}`, borderRadius: 10, padding: 6, boxShadow: shadow(isDark, 2), zIndex: 50, minWidth: 120 }}>
+              <div style={{ position: "absolute", top: "calc(100% + 6px)", right: 0, background: d.card, border: `1px solid ${d.border}`, borderRadius: 10, padding: 5, boxShadow: shadow(isDark, 2), zIndex: 50, minWidth: 132 }}>
                 {LANGS.map(l => (
-                  <button key={l} onClick={() => { setUiLang(l); setLangOpen(false); }} style={{ display: "block", width: "100%", textAlign: "left", padding: "7px 12px", borderRadius: 7, border: "none", background: uiLang === l ? `${d.primary}14` : "transparent", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: uiLang === l ? d.primary : d.textSub }}>
+                  <button
+                    key={l}
+                    onClick={() => { setUiLang(l); setLangOpen(false); }}
+                    style={{
+                      display: "block", width: "100%", textAlign: "left", padding: "7px 10px",
+                      borderRadius: 6, border: "none",
+                      background: uiLang === l ? `${primaryBtn}16` : "transparent",
+                      cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: uiLang === l ? 700 : 500,
+                      color: uiLang === l ? primaryBtn : d.textSub,
+                    }}
+                  >
                     {l}
                   </button>
                 ))}
@@ -234,27 +331,40 @@ export default function AppLayout({
             )}
           </div>
 
-          {/* Notifications bell */}
-          <button onClick={() => router.push("/app/notifications")} style={{ position: "relative", background: "transparent", border: "none", cursor: "pointer", color: d.textMuted, padding: 6 }}>
-            <Bell size={18} />
-            <span style={{ position: "absolute", top: 2, right: 2, width: 8, height: 8, borderRadius: "50%", background: "#c4501a", border: `2px solid ${d.card}` }} />
+          {/* Notifications */}
+          <button
+            onClick={() => router.push("/app/notifications")}
+            aria-label="Notifications"
+            style={{ position: "relative", width: 34, height: 34, borderRadius: 8, border: `1px solid ${d.border}`, background: "transparent", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: d.textSub }}
+          >
+            <Bell size={16} />
+            <span style={{ position: "absolute", top: 6, right: 6, width: 7, height: 7, borderRadius: "50%", background: "#c2410c", border: `1.5px solid ${d.card}` }} />
           </button>
 
-          {/* Dark mode toggle */}
-          <button onClick={toggle} style={{ width: 34, height: 34, borderRadius: "50%", border: `1px solid ${d.border}`, background: "transparent", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: d.textMuted }}>
+          {/* Theme Toggle */}
+          <button
+            onClick={toggle}
+            aria-label="Toggle theme"
+            style={{ width: 34, height: 34, borderRadius: 8, border: `1px solid ${d.border}`, background: "transparent", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: d.textSub }}
+          >
             {isDark ? <Sun size={15} /> : <Moon size={15} />}
           </button>
 
           {/* Avatar */}
-          <div style={{ width: 34, height: 34, borderRadius: "50%", background: "#c4501a", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: PJS, fontWeight: 800, fontSize: 12, color: "#fff", cursor: "pointer", flexShrink: 0 }}
-            onClick={() => router.push("/app/profile")}>
+          <button
+            onClick={() => router.push("/app/profile")}
+            title={user.name}
+            style={{ width: 34, height: 34, borderRadius: 8, border: "none", background: "#166534", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: PJS, fontWeight: 800, fontSize: 12, color: "#fff", cursor: "pointer", flexShrink: 0 }}
+          >
             {user.avatar}
-          </div>
+          </button>
         </header>
 
-        {/* Page content */}
-        <main style={{ flex: 1, overflowY: "auto", padding: "28px 28px" }}>
-          {children}
+        {/* Page Content */}
+        <main style={{ flex: 1, overflowY: "auto", padding: "24px 28px" }}>
+          <div style={{ maxWidth: 1320, margin: "0 auto" }}>
+            {children}
+          </div>
         </main>
       </div>
     </div>
