@@ -21,7 +21,48 @@ export default function MachineryPage() {
   const [units, setUnits] = useState<number>(3); // hours or acres
   const [bookingDate, setBookingDate] = useState("Tomorrow Morning");
   const [bookingReceipt, setBookingReceipt] = useState<any | null>(null);
+  // Create listing form
+  const [isListingOpen, setIsListingOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newCategory, setNewCategory] = useState<"Tractor & Rotavator" | "Drone Sprayer" | "Combine Harvester" | "Laser Land Leveler">("Tractor & Rotavator");
+  const [newRateType, setNewRateType] = useState<"per_hour" | "per_acre">("per_hour");
+  const [newRateAmount, setNewRateAmount] = useState(650);
+  const [newSpecs, setNewSpecs] = useState("");
+
   const [submitting, setSubmitting] = useState(false);
+
+  const handleCreateListing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/machinery", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create_listing",
+          name: newName,
+          category: newCategory,
+          ownerName: user?.name || "Equipment Owner",
+          ownerVillage: user?.village || user?.district || "",
+          ownerPhone: user?.phone || "",
+          rateType: newRateType,
+          rateAmount: newRateAmount,
+          specs: newSpecs,
+        }),
+      });
+      if (res.ok) {
+        setIsListingOpen(false);
+        setNewName("");
+        setNewSpecs("");
+        fetchMachinery();
+      }
+    } catch (err) {
+      console.error("Create listing error", err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const fetchMachinery = async () => {
     setLoading(true);
@@ -53,8 +94,9 @@ export default function MachineryPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           machineryId: selectedMachine.id,
-          farmerName: user?.name || "Ramesh Kumar",
-          farmerPhone: user?.phone || "+91 98220 11223",
+          farmerId: user?.id,
+          farmerName: user?.name || "Farmer",
+          farmerPhone: user?.phone || "",
           bookingDate,
           unitsRequested: units,
           totalEstimatedCost: totalCost
@@ -75,19 +117,21 @@ export default function MachineryPage() {
   return (
     <div>
       {/* Header Banner */}
-      <div style={{ marginBottom: 24 }}>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 12px", borderRadius: 999, background: "rgba(196,80,26,0.1)", border: "1px solid rgba(196,80,26,0.25)", marginBottom: 8 }}>
-          <Tractor size={13} color="#c4501a" />
-          <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: "#c4501a", textTransform: "uppercase", letterSpacing: "0.08em" }}>
-            Breakthrough: Krishi-Share (Uber for Farm Machinery)
-          </span>
+      <div style={{ marginBottom: 24, display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12 }}>
+        <div>
+          <h1 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 24, color: d.text, margin: "0 0 4px" }}>
+            Krishi-Share — Equipment Rental
+          </h1>
+          <p style={{ fontFamily: MRP, fontSize: 13.5, color: d.textMuted, margin: 0 }}>
+            Rent tractors, drone sprayers, laser levelers, and harvesters on-demand from verified nearby owners.
+          </p>
         </div>
-        <h1 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 26, color: d.text, margin: "0 0 6px" }}>
-          🚜 Krishi-Share — Peer-to-Peer Farm Equipment Rental
-        </h1>
-        <p style={{ fontFamily: MRP, fontSize: 14, color: d.textMuted, margin: 0 }}>
-          Rent tractors, drone sprayers, laser levelers, and combine harvesters on-demand from verified nearby farmers at affordable hourly rates.
-        </p>
+        <button
+          onClick={() => setIsListingOpen(true)}
+          style={{ padding: "9px 16px", borderRadius: 8, background: "#166534", color: "#fff", border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 13, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+        >
+          <PlusCircle size={15} /> List Equipment
+        </button>
       </div>
 
       {/* Category Pills */}
@@ -100,6 +144,23 @@ export default function MachineryPage() {
       </div>
 
       {/* Equipment Cards Grid */}
+      {!loading && items.length === 0 ? (
+        <div style={{ padding: "40px 24px", borderRadius: 14, background: d.card, border: `1px solid ${d.border}`, textAlign: "center", marginBottom: 30 }}>
+          <Tractor size={28} color={d.textMuted} style={{ margin: "0 auto 10px" }} />
+          <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 16, color: d.text, margin: "0 0 6px" }}>
+            No equipment listings available yet
+          </p>
+          <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: "0 0 18px" }}>
+            List your tractor, drone sprayer, or harvester to accept hourly or per-acre bookings from nearby farmers.
+          </p>
+          <button
+            onClick={() => setIsListingOpen(true)}
+            style={{ padding: "10px 18px", borderRadius: 8, background: "#166534", color: "#fff", border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 13, cursor: "pointer" }}
+          >
+            + List Your Equipment
+          </button>
+        </div>
+      ) : (
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 18, marginBottom: 30 }}>
         {items.map(item => (
           <div 
@@ -171,6 +232,39 @@ export default function MachineryPage() {
           </div>
         ))}
       </div>
+      )}
+
+      {/* List Equipment Modal */}
+      {isListingOpen && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100, padding: 16 }}>
+          <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, width: "100%", maxWidth: 460, padding: 24 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+              <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 18, color: d.text, margin: 0 }}>List Farm Equipment</h2>
+              <button onClick={() => setIsListingOpen(false)} style={{ background: "transparent", border: "none", color: d.textMuted, fontSize: 18, cursor: "pointer" }}>✕</button>
+            </div>
+            <form onSubmit={handleCreateListing} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="Equipment name (e.g. Mahindra 575 DI + Rotavator)" required style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13, boxSizing: "border-box" }} />
+              <select value={newCategory} onChange={e => setNewCategory(e.target.value as any)} style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13, boxSizing: "border-box" }}>
+                <option value="Tractor & Rotavator">Tractor & Rotavator</option>
+                <option value="Drone Sprayer">Drone Sprayer</option>
+                <option value="Combine Harvester">Combine Harvester</option>
+                <option value="Laser Land Leveler">Laser Land Leveler</option>
+              </select>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <select value={newRateType} onChange={e => setNewRateType(e.target.value as any)} style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13, boxSizing: "border-box" }}>
+                  <option value="per_hour">Per Hour (₹)</option>
+                  <option value="per_acre">Per Acre (₹)</option>
+                </select>
+                <input type="number" min={100} value={newRateAmount} onChange={e => setNewRateAmount(+e.target.value)} placeholder="Rate (₹)" required style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13, boxSizing: "border-box" }} />
+              </div>
+              <input value={newSpecs} onChange={e => setNewSpecs(e.target.value)} placeholder="Specifications (HP, tank capacity, attachments)" style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13, boxSizing: "border-box" }} />
+              <button type="submit" disabled={submitting} style={{ width: "100%", padding: "11px", borderRadius: 8, background: "#166534", color: "#fff", border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>
+                {submitting ? "Publishing…" : "Publish Listing"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Booking Modal */}
       {selectedMachine && (
