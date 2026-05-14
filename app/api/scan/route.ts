@@ -4,14 +4,18 @@ import { ragEngine } from "@/lib/rag-engine";
 import { cleanJsonResponse, generateGeminiContent, resolveImageData } from "@/lib/gemini";
 
 export async function POST(req: NextRequest) {
+  let cropHint = "Crop";
+  let mlFeatures: any = null;
   try {
-    const { image, cropHint = "Tomato", pixelMetrics } = await req.json();
+    const body = await req.json();
+    const { image, pixelMetrics } = body;
+    cropHint = body.cropHint || "Crop";
     if (!image) {
       return NextResponse.json({ error: "Missing image data" }, { status: 400 });
     }
 
     // STEP 1: Use real decoded pixel metrics from client canvas when available, else server fallback
-    const mlFeatures =
+    mlFeatures =
       pixelMetrics && typeof pixelMetrics.chlorophyllIndex === "number"
         ? pixelMetrics
         : foliarMLClassifier.analyzeFeatures(image, cropHint);
@@ -109,23 +113,30 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: any) {
     console.error("Scanning API fallback:", err);
-    // Robust fallback to local ICAR RAG
-    const ragMatch = ragEngine.query("Tomato Late Blight");
+    const condition = mlFeatures?.predictedCondition || "Foliar Stress";
+    const ragMatch = ragEngine.query(`${cropHint} ${condition}`);
     const record = ragMatch.bestMatch;
 
     return NextResponse.json({
-      crop: "Tomato",
-      disease: "Late Blight (Phytophthora infestans)",
-      confidence: 94,
-      severity: "High",
-      desc: "Water-soaked dark lesions with fungal sporulation detected on leaf margins.",
+      crop: cropHint,
+      disease: condition,
+      confidence: mlFeatures?.confidenceScore ?? 78,
+      severity: mlFeatures?.estimatedSeverity ?? "Medium",
+      desc: mlFeatures
+        ? `Local pixel analysis measured ${mlFeatures.necrosisSpotRatio ?? 0}% necrotic lesions, ${mlFeatures.chlorosisYellowIndex ?? 0}% chlorosis, and ${mlFeatures.chlorophyllIndex ?? 0}% chlorophyll index.`
+        : "Gemini Vision was unavailable; showing local ICAR agronomy guidance.",
       timeWindow: "Act within 24-48 hours",
       organicTreatments: record?.organicRemedies || ["Spray Trichoderma viride @ 5g/L", "Apply Neem oil 5ml/L"],
-      chemicalTreatments: record?.chemicalRemedies || ["Mancozeb 75% WP @ 2.5 g/L", "Metalaxyl 8% + Mancozeb 64% WP @ 2.0 g/L"],
-      treatments: ["Mancozeb 75% WP @ 2.5 g/L", "Trichoderma viride @ 5g/L"],
+      chemicalTreatments: record?.chemicalRemedies || ["Mancozeb 75% WP @ 2.5 g/L"],
+      treatments: record?.chemicalRemedies || ["Mancozeb 75% WP @ 2.5 g/L", "Trichoderma viride @ 5g/L"],
       mlMetrics: {
-        source: "local_icar_rag_fallback"
-      }
+        chlorophyllIndex: mlFeatures?.chlorophyllIndex,
+        chlorosisYellowIndex: mlFeatures?.chlorosisYellowIndex,
+        necrosisSpotRatio: mlFeatures?.necrosisSpotRatio,
+        foliageCoveragePercent: mlFeatures?.foliageCoveragePercent,
+        isLeafLike: mlFeatures?.isLeafLike,
+        source: "local_icar_rag_fallback",
+      },
     }, { status: 200 });
   }
 }
