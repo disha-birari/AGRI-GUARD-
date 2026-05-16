@@ -63,7 +63,44 @@ const REGIONAL_QUICK_QUESTIONS: Record<string, string[]> = {
     "தக்காளி இலைகள் மஞ்சள் நிறமாக மாறுகிறது, என்ன தீர்வு?",
     "இன்று மருந்து தெளிக்க சிறந்த நேரம் எது?",
     "வெங்காய சேமிப்பு முறைகள் என்ன?",
-  ]
+  ],
+  Telugu: [
+    "టమోటా ఆకులు పసుపు రంగులోకి మారుతున్నాయి, ఏం చేయాలి?",
+    "ఈరోజు పురుగుమందు పిచికారీ చేయడానికి సరైన సమయం ఏది?",
+    "ఉల్లిపాయ నిల్వకు ఎలాంటి జాగ్రత్తలు తీసుకోవాలి?",
+  ],
+  Kannada: [
+    "ಟೊಮೆಟೊ ಎಲೆಗಳು ಹಳದಿಯಾಗುತ್ತಿವೆ, ಏನು ಪರಿಹಾರ?",
+    "ಇಂದು ಔಷಧ ಸಿಂಪಡಿಸಲು ಸೂಕ್ತ ಸಮಯ ಯಾವುದು?",
+    "ಈರುಳ್ಳಿ ಸಂಗ್ರಹಣೆಗೆ ಯಾವ ಕ್ರಮಗಳನ್ನು ತೆಗೆದುಕೊಳ್ಳಬೇಕು?",
+  ],
+  Gujarati: [
+    "ટામેટાના પાન પીળા પડી રહ્યા છે, શું ઉપાય છે?",
+    "આજે દવા છાંટવા માટે યોગ્ય સમય કયો છે?",
+    "ડુંગળીના સંગ્રહ માટે શું કાળજી રાખવી?",
+  ],
+  Bengali: [
+    "টমেটো গাছের পাতা হলুদ হয়ে যাচ্ছে, প্রতিকার কী?",
+    "আজ কীটনাশক স্প্রে করার সঠিক সময় কখন?",
+    "পেঁয়াজ সংরক্ষণের জন্য কী ব্যবস্থা নেব?",
+  ],
+  Punjabi: [
+    "ਟਮਾਟਰ ਦੇ ਪੱਤੇ ਪੀਲੇ ਪੈ ਰਹੇ ਹਨ, ਕੀ ਉਪਾਅ ਹੈ?",
+    "ਅੱਜ ਦਵਾਈ ਦਾ ਛਿੜਕਾਅ ਕਰਨ ਦਾ ਸਹੀ ਸਮਾਂ ਕਿਹੜਾ ਹੈ?",
+    "ਪਿਆਜ਼ ਦੀ ਸੰਭਾਲ ਲਈ ਕੀ ਸਾਵਧਾਨੀਆਂ ਵਰਤੀਆਂ ਜਾਣ?",
+  ],
+};
+
+const LANGUAGE_GREETINGS: Record<string, string> = {
+  Marathi: "नमस्कार शेतकरी मित्र! मी तुमचा 'Agri-Voice' कृषी सल्लागार आहे. तुम्ही मराठीत बोलून किंवा लिहून शेतीविषयक प्रश्न विचारू शकता.",
+  Hindi: "नमस्ते किसान भाई! मैं आपका 'Agri-Voice' कृषि सलाहकार हूँ। आप हिंदी में बोलकर या लिखकर खेती से जुड़ा कोई भी प्रश्न पूछ सकते हैं।",
+  English: "Hello! I am your Agri-Voice agronomy assistant. Speak or type any crop health, spray window, or mandi question in English.",
+  Tamil: "வணக்கம்! நான் உங்கள் 'Agri-Voice' வேளாண் ஆலோசகர். தமிழில் பேசி அல்லது தட்டச்சு செய்து பயிர் மற்றும் சந்தை கேள்விகளைக் கேட்கலாம்.",
+  Telugu: "నమస్కారం! నేను మీ 'Agri-Voice' వ్యవసాయ సలహాదారుని. తెలుగులో మాట్లాడి లేదా టైప్ చేసి పంట సమస్యలు మరియు మండి ధరలు అడగండి.",
+  Kannada: "ನಮಸ್ಕಾರ! ನಾನು ನಿಮ್ಮ 'Agri-Voice' ಕೃಷಿ ಸಲಹೆಗಾರ. ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ ಬೆಳೆ ಮತ್ತು ಮಂಡಿ ಮಾಹಿತಿ ಪಡೆಯಿರಿ.",
+  Gujarati: "નમસ્તે ખેડૂત મિત્ર! હું તમારો 'Agri-Voice' કૃષિ સલાહકાર છું. તમે ગુજરાતીમાં બોલીને કે લખીને ખેતીના પ્રશ્નો પૂછી શકો છો.",
+  Bengali: "নমস্কার! আমি আপনার 'Agri-Voice' কৃষি পরামর্শদাতা। বাংলায় বলে বা লিখে ফসল ও বাজার সংক্রান্ত যেকোনো প্রশ্ন জিজ্ঞাসা করুন।",
+  Punjabi: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਮੈਂ ਤੁਹਾਡਾ 'Agri-Voice' ਖੇਤੀਬਾੜੀ ਸਲਾਹਕਾਰ ਹਾਂ। ਤੁਸੀਂ ਪੰਜਾਬੀ ਵਿੱਚ ਬੋਲ ਕੇ ਜਾਂ ਲਿਖ ਕੇ ਖੇਤੀਬਾੜੀ ਸਵਾਲ ਪੁੱਛ ਸਕਦੇ ਹੋ।",
 };
 
 function now() { 
@@ -86,14 +123,30 @@ export default function AgriVoicePage() {
   const [thinking, setThinking] = useState(false);
   const [recording, setRecording] = useState(false);
   const [speakingIndex, setSpeakingIndex] = useState<number | null>(null);
+  const [micError, setMicError] = useState<string>("");
 
   const [msgs, setMsgs] = useState<Msg[]>([
     {
       role: "bot",
-      text: "नमस्कार शेतकरी मित्र! मी तुमचा 'Agri-Voice' कृषी सल्लागार आहे. तुम्ही मराठी, हिंदी किंवा कोणत्याही भारतीय भाषेत बोलून अथवा लिहून शेतीविषयक प्रश्न विचारू शकता.",
+      text: LANGUAGE_GREETINGS[UI_LANG_TO_VOICE[uiLang] || "Marathi"] || LANGUAGE_GREETINGS.Marathi,
       time: now()
     }
   ]);
+
+  const handleLanguageChange = (newLang: string) => {
+    setSelectedLang(newLang);
+    setMicError("");
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      setSpeakingIndex(null);
+    }
+    setMsgs(prev => {
+      if (prev.length === 1 && prev[0].role === "bot") {
+        return [{ ...prev[0], text: LANGUAGE_GREETINGS[newLang] || LANGUAGE_GREETINGS.English, time: now() }];
+      }
+      return prev;
+    });
+  };
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
@@ -106,7 +159,7 @@ export default function AgriVoicePage() {
     scrollToBottom();
   }, [msgs, thinking]);
 
-  // Handle Speech Synthesis
+  // Handle Speech Synthesis with best matching regional voice
   const speakText = (text: string, langName: string) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
@@ -114,12 +167,25 @@ export default function AgriVoicePage() {
     const langObj = INDIAN_LANGUAGES.find(l => l.name === langName) || INDIAN_LANGUAGES[0];
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = langObj.code;
-    utterance.rate = 0.95; // Clear natural cadence
+    utterance.rate = 0.95;
+
+    const voices = window.speechSynthesis.getVoices();
+    const shortCode = langObj.code.split("-")[0].toLowerCase();
+    const matchedVoice =
+      voices.find(v => v.lang.toLowerCase() === langObj.code.toLowerCase()) ||
+      voices.find(v => v.lang.toLowerCase().startsWith(shortCode));
+    if (matchedVoice) {
+      utterance.voice = matchedVoice;
+    }
 
     utterance.onend = () => setSpeakingIndex(null);
     utterance.onerror = () => setSpeakingIndex(null);
 
-    window.speechSynthesis.speak(utterance);
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      setSpeakingIndex(null);
+    }
   };
 
   const toggleSpeak = (text: string, index: number) => {
@@ -174,13 +240,10 @@ export default function AgriVoicePage() {
       }
 
       const botMsg: Msg = { role: "bot", text: replyText, time: now(), source, tokensSaved, intent, suggestedRoute, actionLabel, entities };
-      setMsgs(prev => {
-        const updated = [...prev, botMsg];
-        const newIdx = updated.length - 1;
-        setSpeakingIndex(newIdx);
-        speakText(replyText, selectedLang);
-        return updated;
-      });
+      const nextIndex = msgs.length + 1;
+      setMsgs(prev => [...prev, botMsg]);
+      setSpeakingIndex(nextIndex);
+      speakText(replyText, selectedLang);
 
       // Save to Supabase
       try {
@@ -209,6 +272,7 @@ export default function AgriVoicePage() {
   // Speech Recognition (Microphone)
   const startRecording = () => {
     if (typeof window === "undefined") return;
+    setMicError("");
 
     if (window.speechSynthesis) {
       window.speechSynthesis.cancel();
@@ -217,7 +281,7 @@ export default function AgriVoicePage() {
 
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      alert("Voice input is not supported in this browser. Please type your query in the box.");
+      setMicError("Voice microphone input requires Chrome, Edge, or Safari. You can still type or tap a quick question below.");
       return;
     }
 
@@ -229,12 +293,29 @@ export default function AgriVoicePage() {
     recognition.continuous = false;
     recognition.interimResults = false;
 
-    recognition.onstart = () => setRecording(true);
+    recognition.onstart = () => {
+      setRecording(true);
+      setMicError("");
+    };
     recognition.onend = () => setRecording(false);
-    recognition.onerror = () => setRecording(false);
+    recognition.onerror = (event: any) => {
+      setRecording(false);
+      const code = event?.error;
+      if (code === "not-allowed" || code === "service-not-allowed") {
+        setMicError("Microphone access was blocked. Please allow microphone permission in your browser.");
+      } else if (code === "no-speech") {
+        setMicError(`No speech detected in ${langObj.name}. Please speak clearly closer to the mic or type below.`);
+      } else if (code === "audio-capture") {
+        setMicError("No microphone was detected on this device.");
+      } else if (code === "language-not-supported") {
+        setMicError(`${langObj.name} voice recognition is not supported by this browser. Please type your query in ${langObj.name}.`);
+      } else {
+        setMicError("Voice recognition could not complete. Please try again or type your query.");
+      }
+    };
 
     recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
+      const transcript = event.results?.[0]?.[0]?.transcript;
       if (transcript) {
         sendQuery(transcript);
       }
@@ -242,8 +323,9 @@ export default function AgriVoicePage() {
 
     try {
       recognition.start();
-    } catch (e) {
-      console.error(e);
+    } catch {
+      setRecording(false);
+      setMicError("Could not start microphone. Please try again.");
     }
   };
 
@@ -276,21 +358,29 @@ export default function AgriVoicePage() {
         </div>
 
         {/* Indian Language Selector */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, background: d.card, border: `1.5px solid ${d.border}`, padding: "6px 12px", borderRadius: 10, boxShadow: shadow(isDark, 1) }}>
-          <Globe size={16} color="#436464" />
+        <div style={{ display: "flex", alignItems: "center", gap: 8, background: d.card, border: `1px solid ${d.border}`, padding: "6px 12px", borderRadius: 10, boxShadow: shadow(isDark, 1) }}>
+          <Globe size={16} color="#0f766e" />
           <select 
             value={selectedLang} 
-            onChange={e => setSelectedLang(e.target.value)}
+            onChange={e => handleLanguageChange(e.target.value)}
+            aria-label="Select voice assistant language"
             style={{ border: "none", background: "transparent", color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 13, cursor: "pointer", outline: "none" }}
           >
             {INDIAN_LANGUAGES.map(l => (
-              <option key={l.code} value={l.name} style={{ background: isDark ? "#2d1a0e" : "#fff", color: isDark ? "#fff" : "#000" }}>
+              <option key={l.code} value={l.name} style={{ background: d.card, color: d.text }}>
                 {l.label}
               </option>
             ))}
           </select>
         </div>
       </div>
+
+      {micError && (
+        <div style={{ marginBottom: 10, padding: "10px 14px", borderRadius: 9, background: "rgba(185,28,28,0.08)", border: "1px solid rgba(185,28,28,0.22)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <p style={{ fontFamily: MRP, fontSize: 12.5, color: d.error, margin: 0 }}>{micError}</p>
+          <button onClick={() => setMicError("")} style={{ background: "transparent", border: "none", cursor: "pointer", color: d.error, fontWeight: 700, fontSize: 12 }}>Dismiss</button>
+        </div>
+      )}
 
       {/* Quick Prompts Chips */}
       <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 10, marginBottom: 12 }}>

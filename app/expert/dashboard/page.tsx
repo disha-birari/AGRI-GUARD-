@@ -347,7 +347,7 @@ function ExpertDashboardInner() {
                 type="text" 
                 value={expertMsg} 
                 onChange={e => setExpertMsg(e.target.value)} 
-                placeholder="Write your professional expert response to Ramesh Kumar..." 
+                placeholder={`Write your professional expert response to ${threads.find(t => t.farmerId === selectedFarmerId)?.farmerName || "the farmer"}...`} 
                 style={{ flex: 1, padding: "9px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.card, color: d.text, fontFamily: MRP, fontSize: 12, outline: "none" }} 
               />
               <button type="submit" disabled={!expertMsg.trim()} style={{ padding: "8px 16px", borderRadius: 8, background: expertMsg.trim() ? "#436464" : d.border, color: "#fff", border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: expertMsg.trim() ? "pointer" : "not-allowed" }}>

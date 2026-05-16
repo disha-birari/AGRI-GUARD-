@@ -64,8 +64,8 @@ export default function Profile() {
       <label style={{ fontFamily: MRP, fontWeight: 600, fontSize: 12, color: d.textMuted, display: "block", marginBottom: 5 }}>{label}</label>
       {editing ? (
         <input value={(form as any)[key]} onChange={e => set(key, e.target.value)} placeholder={placeholder}
-          style={{ width: "100%", padding: "9px 12px", borderRadius: 8, border: `1.5px solid ${d.border}`, background: isDark ? "rgba(255,248,245,0.05)" : "#feeade", color: d.text, fontFamily: MRP, fontSize: 14, outline: "none", boxSizing: "border-box" }}
-          onFocus={e => (e.target.style.borderColor = "#c4501a")}
+          style={{ width: "100%", padding: "9px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 14, outline: "none", boxSizing: "border-box" }}
+          onFocus={e => (e.target.style.borderColor = d.primary)}
           onBlur={e => (e.target.style.borderColor = d.border)}
         />
       ) : (
@@ -85,7 +85,7 @@ export default function Profile() {
           {editing ? (
             <>
               <button onClick={() => setEditing(false)} style={{ padding: "9px 18px", borderRadius: 8, border: `1.5px solid ${d.border}`, background: "transparent", color: d.text, fontFamily: PJS, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>Cancel</button>
-              <button onClick={handleSave} style={{ padding: "9px 18px", borderRadius: 8, background: "#c4501a", color: "#fff", fontFamily: PJS, fontWeight: 700, fontSize: 13, border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}>
+              <button onClick={handleSave} style={{ padding: "9px 18px", borderRadius: 8, background: d.primary, color: d.onPrimary, fontFamily: PJS, fontWeight: 700, fontSize: 13, border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}>
                 <Save size={13} />Save Changes
               </button>
             </>
