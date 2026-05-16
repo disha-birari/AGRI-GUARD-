@@ -12,9 +12,11 @@ import {
   CheckCircle,
   AlertTriangle,
 } from "lucide-react";
-import { useTheme } from "@/lib/context";
+import { useTheme, useAuth } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
 import type { PesticideLabelData, SoilHealthCardData } from "@/lib/ocr-engine";
+import { extractTextWithTesseract, extractTextFromPdf, type ClientOcrProgress } from "@/lib/client-ocr";
+import { computeSha256Hex, computeImageDHash, findDuplicateImage, recordImageHash } from "@/lib/image-hash";
 
 type OCRMode = "pesticide" | "soil_card";
 
@@ -47,24 +49,73 @@ const SAMPLE_PRESETS: Record<OCRMode, { label: string; text: string }[]> = {
 
 export default function AgriOCRPage() {
   const { d, isDark } = useTheme();
+  const { user } = useAuth();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [mode, setMode] = useState<OCRMode>("pesticide");
   const [image, setImage] = useState<string | null>(null);
   const [rawText, setRawText] = useState("");
   const [loading, setLoading] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState<ClientOcrProgress | null>(null);
+  const [duplicateNote, setDuplicateNote] = useState<string | null>(null);
+  const [pendingHashes, setPendingHashes] = useState<{ contentHash: string; dHash?: string } | null>(null);
   const [source, setSource] = useState<string | null>(null);
   const [pesticideData, setPesticideData] = useState<PesticideLabelData | null>(null);
   const [soilData, setSoilData] = useState<SoilHealthCardData | null>(null);
   const [error, setError] = useState("");
 
-  const handleFile = (file: File) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setImage(reader.result as string);
-      setError("");
-    };
-    reader.readAsDataURL(file);
+  const handleFile = async (file: File) => {
+    setError("");
+    setDuplicateNote(null);
+
+    try {
+      const buf = await file.arrayBuffer();
+      const contentHash = await computeSha256Hex(buf);
+
+      if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+        const { text, previewImage } = await extractTextFromPdf(file, setOcrProgress);
+        if (previewImage) setImage(previewImage);
+        const dHash = previewImage ? await computeImageDHash(previewImage) : undefined;
+        setPendingHashes({ contentHash, dHash });
+        const dup = findDuplicateImage(user?.id, contentHash, dHash);
+        if (dup.isDuplicate) {
+          setDuplicateNote(`${dup.reason} (${dup.matchedLabel || "previous upload"}).`);
+        }
+
+        if (text) {
+          setRawText(text);
+        } else if (previewImage) {
+          const ocrText = await extractTextWithTesseract(previewImage, "eng", setOcrProgress);
+          if (ocrText) setRawText(ocrText);
+        }
+        setOcrProgress(null);
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onloadend = async () => {
+        const dataUrl = reader.result as string;
+        setImage(dataUrl);
+        const dHash = await computeImageDHash(dataUrl);
+        setPendingHashes({ contentHash, dHash });
+        const dup = findDuplicateImage(user?.id, contentHash, dHash);
+        if (dup.isDuplicate) {
+          setDuplicateNote(`${dup.reason} (${dup.matchedLabel || "previous upload"}).`);
+        }
+        try {
+          const extracted = await extractTextWithTesseract(dataUrl, "eng", setOcrProgress);
+          if (extracted) setRawText(extracted);
+        } catch {
+          // Allow Gemini Vision on server to attempt extraction if client WASM fails
+        } finally {
+          setOcrProgress(null);
+        }
+      };
+      reader.readAsDataURL(file);
+    } catch {
+      setOcrProgress(null);
+      setError("Failed to read file. Please try another image or PDF.");
+    }
   };
 
   const runOCR = async (overrideText?: string) => {
@@ -99,6 +150,14 @@ export default function AgriOCRPage() {
       } else {
         setSoilData(json.data);
         setPesticideData(null);
+      }
+      if (pendingHashes) {
+        recordImageHash(user?.id, {
+          contentHash: pendingHashes.contentHash,
+          dHash: pendingHashes.dHash,
+          label: mode === "pesticide" ? json.data?.tradeName || "Pesticide Label" : `Soil Card ${json.data?.sampleId || ""}`,
+          createdAt: new Date().toISOString(),
+        });
       }
     } catch (err: any) {
       setError(err.message || "Failed to parse OCR document.");
@@ -271,18 +330,36 @@ export default function AgriOCRPage() {
               <div>
                 <Upload size={22} color="#7c3aed" style={{ margin: "0 auto 8px" }} />
                 <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 14, color: d.text, margin: "0 0 3px" }}>
-                  Upload {mode === "pesticide" ? "Pesticide Bottle / Packet Photo" : "Soil Health Card Photo"}
+                  Upload {mode === "pesticide" ? "Pesticide Bottle Photo" : "Soil Health Card (Photo or PDF)"}
                 </p>
                 <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>
-                  Uses Gemini Vision OCR to read chemical labels & NPK tables
+                  Runs offline Tesseract.js WASM + PDF parser in browser, enriched by Gemini Vision
                 </p>
               </div>
             )}
           </div>
+          {ocrProgress && (
+            <div style={{ padding: "8px 12px", borderRadius: 8, background: d.bgAlt, border: `1px solid ${d.border}` }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, fontFamily: MRP, fontWeight: 600, color: d.textSub, marginBottom: 4 }}>
+                <span>{ocrProgress.message}</span>
+                <span>{ocrProgress.progress}%</span>
+              </div>
+              <div style={{ height: 4, borderRadius: 999, background: d.bgMuted, overflow: "hidden" }}>
+                <div style={{ width: `${ocrProgress.progress}%`, height: "100%", background: "#166534", transition: "width 0.2s" }} />
+              </div>
+            </div>
+          )}
+          {duplicateNote && (
+            <div style={{ padding: "8px 12px", borderRadius: 8, background: "rgba(194,65,12,0.08)", border: "1px solid rgba(194,65,12,0.25)" }}>
+              <p style={{ fontFamily: MRP, fontSize: 12, color: "#c2410c", margin: 0 }}>
+                Duplicate notice: {duplicateNote}
+              </p>
+            </div>
+          )}
           <input
             ref={fileRef}
             type="file"
-            accept="image/*"
+            accept="image/*,application/pdf"
             style={{ display: "none" }}
             onChange={e => e.target.files?.[0] && handleFile(e.target.files[0])}
           />

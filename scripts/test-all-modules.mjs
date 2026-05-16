@@ -374,6 +374,41 @@ runTest("OCR engine parses Soil Health Card NPK metrics from text and generates 
 });
 
 // ─────────────────────────────────────────────────────────────
+// 15. PERCEPTUAL dHash & SHA-256 DUPLICATE PREVENTION TEST
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 15: Perceptual dHash & SHA-256 Duplicate Prevention");
+
+import { computeDHashFromPixels, dHashHammingDistance, computeSha256Hex } from "../lib/image-hash.ts";
+
+runTest("dHash produces identical 64-bit hash for identical gradients & distinguishes inverted gradients", () => {
+  const w = 18, h = 16;
+  const bufA = new Uint8ClampedArray(w * h * 4);
+  const bufB = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      const valA = Math.round((x / w) * 255);
+      const valB = 255 - valA;
+      bufA[idx] = valA; bufA[idx + 1] = valA; bufA[idx + 2] = valA; bufA[idx + 3] = 255;
+      bufB[idx] = valB; bufB[idx + 1] = valB; bufB[idx + 2] = valB; bufB[idx + 3] = 255;
+    }
+  }
+  const hashA1 = computeDHashFromPixels(bufA, w, h);
+  const hashA2 = computeDHashFromPixels(bufA, w, h);
+  const hashB = computeDHashFromPixels(bufB, w, h);
+  assert.equal(hashA1.length, 16);
+  assert.equal(dHashHammingDistance(hashA1, hashA2), 0);
+  assert.ok(dHashHammingDistance(hashA1, hashB) > 20, "Inverted image must have high Hamming distance");
+});
+
+runTest("SHA-256 helper produces deterministic 64-char hex digest", async () => {
+  const h1 = await computeSha256Hex("agriguard-leaf-sample");
+  const h2 = await computeSha256Hex("agriguard-leaf-sample");
+  assert.equal(h1, h2);
+  assert.equal(h1.length, 64);
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");

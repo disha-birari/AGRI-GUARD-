@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
 import { DISEASE_KNOWLEDGE } from "@/lib/data";
 import { foliarMLClassifier, type FoliarMLFeatures } from "@/lib/ml-classifier";
+import { computeSha256Hex, computeImageDHash, findDuplicateImage, recordImageHash } from "@/lib/image-hash";
 import Image from "next/image";
 
 interface ScanResult {
@@ -304,6 +305,21 @@ export default function DigitalDoctorScanner() {
   const handleSaveToHistory = async () => {
     if (!result) return;
     try {
+      if (image) {
+        const contentHash = await computeSha256Hex(image);
+        const dHash = await computeImageDHash(image);
+        const dup = findDuplicateImage(user?.id, contentHash, dHash);
+        if (dup.isDuplicate && !saved) {
+          toast.warning(`${dup.reason} (${dup.matchedLabel || "previous scan"}). Saving anyway.`);
+        }
+        recordImageHash(user?.id, {
+          contentHash,
+          dHash,
+          label: `${result.crop} · ${result.disease}`,
+          createdAt: new Date().toISOString(),
+        });
+      }
+
       const treatmentSummary = (
         treatmentMode === "organic"
           ? result.organicTreatments || result.treatments
