@@ -6,6 +6,7 @@ import { Camera, Mic, CheckCircle, Clock, ExternalLink, Award, TrendingUp, Sprou
 import { useAuth, useTheme } from "@/lib/context";
 import { db, type FarmRecord } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
+import { downloadPdfDocument } from "@/lib/pdf-builder";
 
 type Tab = "scans" | "voice" | "records" | "season";
 
@@ -134,7 +135,49 @@ export default function HistoryAndSeasonReport() {
                 </p>
               </div>
 
-              <button onClick={() => window.print()} style={{ padding: "8px 16px", borderRadius: 8, background: "#c4501a", color: "#fff", border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}>
+              <button
+                onClick={() =>
+                  downloadPdfDocument(
+                    {
+                      title: "AGRI-GUARD - SEASON FARM REPORT",
+                      subtitle: `${new Date().getFullYear()} Personal Farm Health & Yield Ledger`,
+                      metadata: {
+                        Farmer: user?.name || "Registered Farmer",
+                        Location: user?.district ? `${user?.village ? `${user.village}, ` : ""}${user.district}` : "India",
+                        "Total Leaf Scans": String(totalScans),
+                        "Healthy Scan Rate": `${healthyPercent}%`,
+                      },
+                      sections: [
+                        {
+                          heading: "Season Impact Metrics",
+                          lines: [
+                            `Estimated Value Protected: INR ${netGainINR.toLocaleString("en-IN")}`,
+                            `Estimated Yield Saved: ${estimatedYieldSavedKg} kg`,
+                            `Issues Detected & Actioned: ${diseasesStopped}`,
+                            `Organic vs Chemical Input Split: ${organicPercent}% Organic / ${chemicalPercent}% Chemical`,
+                          ],
+                        },
+                        {
+                          heading: "Recent Leaf Diagnoses",
+                          lines:
+                            scans.length > 0
+                              ? scans.slice(0, 12).map((s: any) => `${s.date || ""} | ${s.crop} - ${s.disease} (${s.confidence}% conf, ${s.status})`)
+                              : ["No leaf scans recorded yet."],
+                        },
+                        {
+                          heading: "Farm Operations Log",
+                          lines:
+                            farmRecords.length > 0
+                              ? farmRecords.slice(0, 12).map(r => `${r.date || ""} | [${r.type}] ${r.note}`)
+                              : ["No farm records logged yet."],
+                        },
+                      ],
+                    },
+                    "AgriGuard-Season-Report.pdf"
+                  )
+                }
+                style={{ padding: "8px 16px", borderRadius: 8, background: "#c4501a", color: "#fff", border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}
+              >
                 <Download size={14} />Export Report PDF
               </button>
             </div>

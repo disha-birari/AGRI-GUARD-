@@ -8,6 +8,7 @@ import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
 import { resolveUserCoords } from "@/lib/geo";
 import { PJS, MRP, shadow } from "@/lib/ds";
+import { downloadPdfDocument } from "@/lib/pdf-builder";
 
 export default function CropInsuranceLossPage() {
   const { d, isDark } = useTheme();
@@ -77,28 +78,40 @@ export default function CropInsuranceLossPage() {
   };
 
   const handleDownloadDossier = () => {
-    const content = [
-      "AGRI-GUARD — PMFBY CROP LOSS CLAIM DOSSIER",
-      `Claim Reference: ${claimGenerated || "DRAFT"}`,
-      `Farmer: ${user?.name || "Registered Farmer"}`,
-      `Location: ${user?.village ? `${user.village}, ` : ""}${user?.district || "District"}, ${user?.state || "India"}`,
-      `Coordinates: ${coords ? `${coords.lat}° N, ${coords.lon}° E` : "GPS Pending"}`,
-      `Weather Stamp: ${liveWeatherStamp}`,
-      `Peril / Calamity: ${perilType}`,
-      `Insured Crop: ${crop}`,
-      `Damaged Area: ${affectedAcres} Acres`,
-      `Sum Insured / Acre: ₹${sumInsuredPerAcre.toLocaleString("en-IN")}`,
-      `Estimated Crop Loss: ${damageEstimatedPercent}%`,
-      `Estimated Compensation: ₹${estimatedCompensation.toLocaleString("en-IN")}`,
-      `Generated At: ${new Date().toISOString()}`,
-    ].join("\n");
-    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `PMFBY-Claim-Dossier-${crop.split(" ")[0].toLowerCase()}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadPdfDocument(
+      {
+        title: "AGRI-GUARD - PMFBY CROP LOSS CLAIM DOSSIER",
+        subtitle: "Pradhan Mantri Fasal Bima Yojana Assessment Record",
+        metadata: {
+          "Claim Reference": claimGenerated || "DRAFT",
+          Farmer: user?.name || "Registered Farmer",
+          Location: `${user?.village ? `${user.village}, ` : ""}${user?.district || "District"}, ${user?.state || "India"}`,
+          Coordinates: coords ? `${coords.lat} N, ${coords.lon} E` : "GPS Pending",
+          "Weather Telemetry": liveWeatherStamp,
+        },
+        sections: [
+          {
+            heading: "Claim Assessment Summary",
+            lines: [
+              `Peril / Calamity: ${perilType}`,
+              `Insured Crop: ${crop}`,
+              `Damaged Area: ${affectedAcres} Acres`,
+              `Sum Insured per Acre: INR ${sumInsuredPerAcre.toLocaleString("en-IN")}`,
+              `Estimated Crop Loss: ${damageEstimatedPercent}%`,
+              `Estimated Compensation: INR ${estimatedCompensation.toLocaleString("en-IN")}`,
+            ],
+          },
+          {
+            heading: "Field Evidence & Verification",
+            lines: [
+              `Geo-tagged Field Photo Attached: ${uploadedImage ? "Yes" : "Pending upload"}`,
+              "Generated via AgriGuard PMFBY Loss Estimator.",
+            ],
+          },
+        ],
+      },
+      `PMFBY-Claim-Dossier-${crop.split(" ")[0].toLowerCase()}.pdf`
+    );
   };
 
   return (

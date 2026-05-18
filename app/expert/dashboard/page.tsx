@@ -3,10 +3,11 @@
 import { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import type { ReactNode, CSSProperties } from "react";
-import { CheckCircle, Clock, AlertTriangle, MessageSquare, User, Eye } from "lucide-react";
+import { CheckCircle, Clock, AlertTriangle, MessageSquare, User, Eye, Download } from "lucide-react";
 import { useTheme, useAuth } from "@/lib/context";
 import { db } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
+import { downloadPdfDocument } from "@/lib/pdf-builder";
 
 function Card({ children, style = {}, d, isDark }: { children: ReactNode; style?: CSSProperties; d: any; isDark: boolean }) {
   return (
@@ -248,9 +249,36 @@ function ExpertDashboardInner() {
                   onBlur={e => (e.target.style.borderColor = d.border)}
                 />
 
-                <button onClick={submitReview} disabled={!response.trim()} style={{ marginTop: 12, width: "100%", padding: 12, borderRadius: 8, background: response.trim() ? "#436464" : d.border, color: "#fff", fontFamily: PJS, fontWeight: 700, fontSize: 14, border: "none", cursor: response.trim() ? "pointer" : "not-allowed" }}>
-                  Submit Response to Farmer
-                </button>
+                <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+                  <button onClick={submitReview} disabled={!response.trim()} style={{ flex: 1, padding: 12, borderRadius: 8, background: response.trim() ? "#436464" : d.border, color: "#fff", fontFamily: PJS, fontWeight: 700, fontSize: 14, border: "none", cursor: response.trim() ? "pointer" : "not-allowed" }}>
+                    Submit Response to Farmer
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!response.trim()}
+                    onClick={() =>
+                      downloadPdfDocument(
+                        {
+                          title: "AGRI-GUARD - AGRONOMIST PRESCRIPTION",
+                          subtitle: `Verified by ${user?.name || "Certified Agronomist"}`,
+                          metadata: {
+                            Farmer: activeReview.farmer_name || activeReview.farmer || "Farmer",
+                            Crop: activeReview.crop || "Crop",
+                            "AI Preliminary Diagnosis": `${activeReview.disease} (${activeReview.conf}%)`,
+                          },
+                          sections: [
+                            { heading: "Farmer Query", lines: [activeReview.query || ""] },
+                            { heading: "Expert Diagnosis & Prescription", lines: [response] },
+                          ],
+                        },
+                        `Agronomist-Prescription-${(activeReview.crop || "crop").toLowerCase()}.pdf`
+                      )
+                    }
+                    style={{ padding: "0 14px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: response.trim() ? "pointer" : "not-allowed", display: "flex", alignItems: "center", gap: 6 }}
+                  >
+                    <Download size={14} /> PDF
+                  </button>
+                </div>
               </Card>
             ) : (
               <Card d={d} isDark={isDark}>

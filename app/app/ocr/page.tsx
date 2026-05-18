@@ -11,12 +11,14 @@ import {
   Sparkles,
   CheckCircle,
   AlertTriangle,
+  Download,
 } from "lucide-react";
 import { useTheme, useAuth } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
 import type { PesticideLabelData, SoilHealthCardData } from "@/lib/ocr-engine";
 import { extractTextWithTesseract, extractTextFromPdf, type ClientOcrProgress } from "@/lib/client-ocr";
 import { computeSha256Hex, computeImageDHash, findDuplicateImage, recordImageHash } from "@/lib/image-hash";
+import { downloadPdfDocument } from "@/lib/pdf-builder";
 
 type OCRMode = "pesticide" | "soil_card";
 
@@ -547,6 +549,35 @@ export default function AgriOCRPage() {
                   ))}
                 </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  downloadPdfDocument(
+                    {
+                      title: "AGRI-GUARD - SOIL HEALTH CARD AMENDMENT PLAN",
+                      subtitle: `Sample ID: ${soilData.sampleId || "N/A"} | Farmer: ${soilData.farmerName || user?.name || "Registered Farmer"}`,
+                      metadata: {
+                        "Soil pH": `${soilData.ph} (${soilData.phStatus})`,
+                        "Organic Carbon": `${soilData.organicCarbonPercent}%`,
+                        "Nitrogen (N)": `${soilData.nitrogenKgPerAcre} kg/acre`,
+                        "Phosphorus (P)": `${soilData.phosphorusKgPerAcre} kg/acre`,
+                        "Potassium (K)": `${soilData.potassiumKgPerAcre} kg/acre`,
+                      },
+                      sections: [
+                        {
+                          heading: "Recommended Soil Corrections & Fertilizer Dosage",
+                          lines: soilData.recommendations,
+                        },
+                      ],
+                    },
+                    `Soil-Amendment-Plan-${soilData.sampleId || "report"}.pdf`
+                  )
+                }
+                style={{ width: "100%", padding: "10px 14px", borderRadius: 9, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+              >
+                <Download size={14} /> Export Soil Amendment Plan (.pdf)
+              </button>
             </div>
           )}
         </div>
