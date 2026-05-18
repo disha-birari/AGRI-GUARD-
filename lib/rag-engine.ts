@@ -1,5 +1,6 @@
-// Advanced RAG (Retrieval-Augmented Generation) Knowledge Base & BM25/TF-IDF Retriever
+// Advanced Hybrid RAG (BM25 + Dense Vector Cosine Similarity) Knowledge Base
 // Sourced from ICAR (Indian Council of Agricultural Research) & State Agri Universities
+import { embedTextLocal, cosineSimilarity } from "./embeddings";
 
 export interface AgronomicRecord {
   id: string;
@@ -462,11 +463,12 @@ function buildLocalizedRecordText(record: AgronomicRecord, language: string): st
   return `${header} Chemical: ${record.chemicalRemedies[0]}. Organic: ${record.organicRemedies[0]}. ${record.sprayWindowNotes}`;
 }
 
-// BM25 / TF-IDF Weighted Semantic Search Engine
+// Hybrid BM25 + Cosine Vector Semantic Search Engine
 export class RAGEngine {
   private corpus: AgronomicRecord[];
   private idfMap: Map<string, number>;
   private docTokensList: string[][];
+  private docVectors: number[][];
 
   constructor() {
     this.corpus = ICAR_KNOWLEDGE_CORPUS;
@@ -474,6 +476,9 @@ export class RAGEngine {
       this.tokenize([r.crop, r.diseaseOrIssue, ...r.aliases, ...r.keywords, ...r.symptoms].join(" "))
     );
     this.idfMap = this.computeIdf(this.docTokensList);
+    this.docVectors = this.corpus.map(r =>
+      embedTextLocal([r.crop, r.diseaseOrIssue, ...r.aliases, ...r.keywords, ...r.symptoms].join(" "))
+    );
   }
 
   private tokenize(text: string): string[] {
@@ -518,6 +523,7 @@ export class RAGEngine {
       };
     }
 
+    const queryVec = embedTextLocal(userQuery);
     const avgDocLen =
       this.docTokensList.reduce((acc, d) => acc + d.length, 0) / Math.max(1, this.docTokensList.length);
     const k1 = 1.5;
@@ -561,8 +567,10 @@ export class RAGEngine {
       }
 
       const rawCombined = bm25Score + keywordBonus;
-      const normalized = rawCombined / Math.max(1.2, queryTokens.length * 1.65);
-      const confidence = Math.min(0.98, Number(normalized.toFixed(2)));
+      const bm25Normalized = rawCombined / Math.max(1.2, queryTokens.length * 1.65);
+      const vectorCosine = cosineSimilarity(queryVec, this.docVectors[idx]);
+      const hybridScore = bm25Normalized * 0.75 + vectorCosine * 0.55;
+      const confidence = Math.min(0.98, Number(Math.max(bm25Normalized, hybridScore).toFixed(2)));
 
       return { record, confidence };
     });
