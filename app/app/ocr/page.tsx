@@ -20,33 +20,6 @@ import { computeSha256Hex, computeImageDHash, findDuplicateImage, recordImageHas
 
 type OCRMode = "pesticide" | "soil_card";
 
-const SAMPLE_PRESETS: Record<OCRMode, { label: string; text: string }[]> = {
-  pesticide: [
-    {
-      label: "Dithane M-45 (Mancozeb 75% WP)",
-      text: "DITHANE M-45 Mancozeb 75% WP Contact Fungicide Net Wt 500g",
-    },
-    {
-      label: "Confidor (Imidacloprid 17.8% SL)",
-      text: "Bayer Confidor Imidacloprid 17.8% SL Systemic Insecticide 100ml",
-    },
-    {
-      label: "Tilt (Propiconazole 25% EC)",
-      text: "Syngenta Tilt Propiconazole 25% EC Broad Spectrum Fungicide 250ml",
-    },
-  ],
-  soil_card: [
-    {
-      label: "Maharashtra Acidic Soil Sample",
-      text: "Government of Maharashtra Soil Health Card Sample MH-44102 Farmer: Ramesh Kumar pH: 5.9 OC: 0.42% Nitrogen: 92 Phosphorus: 11 Potassium: 98",
-    },
-    {
-      label: "Nashik Optimal Loamy Sample",
-      text: "Government of Maharashtra Soil Health Card Sample MH-88992 Farmer: Sunita Patil pH: 7.2 OC: 0.62% Nitrogen: 145 Phosphorus: 22 Potassium: 210",
-    },
-  ],
-};
-
 export default function AgriOCRPage() {
   const { d, isDark } = useTheme();
   const { user } = useAuth();
@@ -390,39 +363,6 @@ export default function AgriOCRPage() {
                 boxSizing: "border-box",
               }}
             />
-          </div>
-
-          {/* Sample Presets */}
-          <div>
-            <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, margin: "0 0 6px", textTransform: "uppercase" }}>
-              Quick Test Samples
-            </p>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {SAMPLE_PRESETS[mode].map(sample => (
-                <button
-                  key={sample.label}
-                  type="button"
-                  onClick={() => {
-                    setRawText(sample.text);
-                    setImage(null);
-                    runOCR(sample.text);
-                  }}
-                  style={{
-                    padding: "5px 10px",
-                    borderRadius: 999,
-                    border: `1px solid ${d.border}`,
-                    background: d.bgAlt,
-                    color: d.textSub,
-                    fontFamily: MRP,
-                    fontWeight: 600,
-                    fontSize: 11,
-                    cursor: "pointer",
-                  }}
-                >
-                  {sample.label}
-                </button>
-              ))}
-            </div>
           </div>
 
           {error && (

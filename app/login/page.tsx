@@ -242,7 +242,7 @@ export default function Login() {
                 <label style={{ fontFamily: MRP, fontWeight: 600, fontSize: 12.5, color: d.textSub, display: "block", marginBottom: 6 }}>
                   Email address
                 </label>
-                {inp(email, setEmail, "ramesh@farm.in", "email")}
+                {inp(email, setEmail, "farmer@agriguard.in", "email")}
               </div>
               <div>
                 <label style={{ fontFamily: MRP, fontWeight: 600, fontSize: 12.5, color: d.textSub, display: "block", marginBottom: 6 }}>
@@ -309,9 +309,9 @@ export default function Login() {
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               {[
-                { role: "farmer" as const, label: "Farmer", sub: "Ramesh Kumar", icon: Sprout, color: "#166534" },
-                { role: "buyer"  as const, label: "Direct Buyer", sub: "Ananya Deshmukh", icon: ShoppingBag, color: "#0f766e" },
-                { role: "expert" as const, label: "Agronomist", sub: "Dr. Priya Sharma", icon: Microscope, color: "#c2410c" },
+                { role: "farmer" as const, label: "Farmer", sub: "Farmer Workspace", icon: Sprout, color: "#166534" },
+                { role: "buyer"  as const, label: "Direct Buyer", sub: "Direct Market", icon: ShoppingBag, color: "#0f766e" },
+                { role: "expert" as const, label: "Agronomist", sub: "Expert Queue", icon: Microscope, color: "#c2410c" },
                 { role: "admin"  as const, label: "Admin", sub: "Operations Console", icon: ShieldCheck, color: "#4338ca" },
               ].map((item) => (
                 <button
