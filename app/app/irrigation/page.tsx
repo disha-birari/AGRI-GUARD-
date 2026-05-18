@@ -3,11 +3,12 @@
 import { useState, useEffect } from "react";
 import { 
   Droplets, Sun, Wind, Gauge, Clock, Zap, 
-  CheckCircle, Play, Pause, RefreshCw, AlertCircle, ShieldCheck
+  CheckCircle, Play, Pause, RefreshCw, AlertCircle, ShieldCheck, CalendarPlus
 } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
 import { resolveUserCoords } from "@/lib/geo";
+import { downloadIcsEvent } from "@/lib/calendar-export";
 import { PJS, MRP, shadow } from "@/lib/ds";
 import { toast } from "sonner";
 
@@ -350,7 +351,7 @@ export default function SmartIrrigationPage() {
             </div>
           )}
 
-          <div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <button 
               onClick={() => setIsRunningDrip(!isRunningDrip)}
               style={{ 
@@ -373,6 +374,24 @@ export default function SmartIrrigationPage() {
             >
               {isRunningDrip ? <Pause size={17} /> : <Play size={17} />}
               {isRunningDrip ? `Stop Drip Pump (${timerMinutesLeft} min left)` : `Start Drip Cycle (${recommendedMinutes} min)`}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const tomorrow = new Date();
+                tomorrow.setDate(tomorrow.getDate() + 1);
+                tomorrow.setHours(6, 0, 0, 0);
+                downloadIcsEvent({
+                  title: `AgriGuard Drip Cycle: ${crop} (${recommendedMinutes} min)`,
+                  description: `FAO-56 target: ${totalFarmLiters} L across ${farmAcres} acres (${soilType}).`,
+                  location: user?.district || undefined,
+                  startDate: tomorrow,
+                  durationMinutes: recommendedMinutes,
+                }, `agriguard-drip-${crop.toLowerCase()}.ics`);
+              }}
+              style={{ width: "100%", padding: "9px 12px", borderRadius: 9, border: `1px solid ${d.border}`, background: d.card, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+            >
+              <CalendarPlus size={14} /> Schedule Tomorrow 6:00 AM Drip (.ics)
             </button>
           </div>
         </div>
