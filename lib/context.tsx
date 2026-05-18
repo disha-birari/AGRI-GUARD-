@@ -5,7 +5,7 @@ import { light, dark } from "./ds";
 import { supabase } from "./supabase";
 import { translateUI, type UILang } from "./i18n";
 
-export type Role = "farmer" | "expert" | "admin";
+export type Role = "farmer" | "buyer" | "expert" | "admin";
 
 export interface User {
   id: string;

@@ -67,6 +67,17 @@ const FARMER_GROUPS: NavGroup[] = [
   },
 ];
 
+const BUYER_GROUPS: NavGroup[] = [
+  {
+    title: "Direct Marketplace",
+    items: [
+      { label: "Kisan-to-Kitchen", path: "/app/direct",        icon: ShoppingBag },
+      { label: "Community Radar",  path: "/app/notifications", icon: Bell },
+      { label: "My Profile",       path: "/app/profile",       icon: User },
+    ],
+  },
+];
+
 const EXPERT_GROUPS: NavGroup[] = [
   {
     title: "Agronomist Queue",
@@ -114,7 +125,9 @@ export default function AppLayout({
           ? "/expert/dashboard"
           : user.role === "admin"
             ? "/admin/dashboard"
-            : "/app/dashboard";
+            : user.role === "buyer"
+              ? "/app/direct"
+              : "/app/dashboard";
       router.push(fallback);
     }
   }, [loading, user, allowedRoles, router]);
@@ -129,7 +142,8 @@ export default function AppLayout({
 
   const groups =
     user.role === "expert" ? EXPERT_GROUPS :
-    user.role === "admin"  ? ADMIN_GROUPS  : FARMER_GROUPS;
+    user.role === "admin"  ? ADMIN_GROUPS  :
+    user.role === "buyer"  ? BUYER_GROUPS  : FARMER_GROUPS;
 
   const allItems = groups.flatMap(g => g.items);
   const currentNavItem = allItems.find(item => {
@@ -162,7 +176,7 @@ export default function AppLayout({
               AgriGuard
             </p>
             <p style={{ fontFamily: MRP, fontSize: 10.5, fontWeight: 600, color: "#8b978e", margin: "2px 0 0", textTransform: "uppercase", letterSpacing: "0.06em" }}>
-              {t(user.role === "expert" ? "Expert Portal" : user.role === "admin" ? "Admin Panel" : "Farmer Portal")}
+              {t(user.role === "expert" ? "Expert Portal" : user.role === "admin" ? "Admin Panel" : user.role === "buyer" ? "Buyer Portal" : "Farmer Portal")}
             </p>
           </div>
         </button>

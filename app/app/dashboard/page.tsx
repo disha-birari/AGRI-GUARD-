@@ -7,6 +7,7 @@ import { Camera, CloudRain, IndianRupee, Award, Radar, ArrowRight, FileScan, Dro
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
+import { resolveUserCoords } from "@/lib/geo";
 import { PJS, MRP, shadow } from "@/lib/ds";
 
 function Card({ children, style = {} }: { children: ReactNode; style?: CSSProperties }) {
@@ -62,10 +63,11 @@ export default function MainDashboard() {
     async function loadData() {
       try {
         const primaryCrop = user?.crops?.[0] || "Tomato";
+        const fallbackCoords = resolveUserCoords(user?.district, user?.state);
         const [fetchedScans, communityRes, marketRes] = await Promise.all([
           db.getScans(user?.id),
-          fetch("/api/community?lat=19.9975&lon=73.7898&radius=35").then(r => (r.ok ? r.json() : null)).catch(() => null),
-          fetch(`/api/markets?crop=${encodeURIComponent(primaryCrop)}&weight=500`).then(r => (r.ok ? r.json() : null)).catch(() => null),
+          fetch(`/api/community?lat=${fallbackCoords.lat}&lon=${fallbackCoords.lon}&radius=35`).then(r => (r.ok ? r.json() : null)).catch(() => null),
+          fetch(`/api/markets?crop=${encodeURIComponent(primaryCrop)}&weight=500&lat=${fallbackCoords.lat}&lon=${fallbackCoords.lon}`).then(r => (r.ok ? r.json() : null)).catch(() => null),
         ]);
         if (active) {
           setScans(fetchedScans);

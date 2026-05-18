@@ -45,7 +45,7 @@ export default function Login() {
             .eq("id", authData.user.id)
             .maybeSingle();
 
-          const role = (profile?.role || authData.user.user_metadata?.role || "farmer") as "farmer" | "expert" | "admin";
+          const role = (profile?.role || authData.user.user_metadata?.role || "farmer") as "farmer" | "buyer" | "expert" | "admin";
           const name = profile?.name || authData.user.user_metadata?.name || "Farmer";
           login({
             id: authData.user.id,
@@ -62,7 +62,7 @@ export default function Login() {
             crops: profile?.crops || undefined,
           });
 
-          const dest = role === "expert" ? "/expert/dashboard" : role === "admin" ? "/admin/dashboard" : "/app/dashboard";
+          const dest = role === "expert" ? "/expert/dashboard" : role === "admin" ? "/admin/dashboard" : role === "buyer" ? "/app/direct" : "/app/dashboard";
           router.push(dest);
         }
       } catch (err: any) {
@@ -92,7 +92,7 @@ export default function Login() {
         if (matched) {
           const { password: _pw, ...userProfile } = matched;
           login(userProfile);
-          const dest = userProfile.role === "expert" ? "/expert/dashboard" : userProfile.role === "admin" ? "/admin/dashboard" : "/app/dashboard";
+          const dest = userProfile.role === "expert" ? "/expert/dashboard" : userProfile.role === "admin" ? "/admin/dashboard" : userProfile.role === "buyer" ? "/app/direct" : "/app/dashboard";
           router.push(dest);
         } else {
           setError("Invalid credentials. Sign up for a new account or try a demo account below.");

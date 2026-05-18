@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
+import { resolveUserCoords } from "@/lib/geo";
 import { PJS, MRP, shadow } from "@/lib/ds";
 import { toast } from "sonner";
 
@@ -108,16 +109,17 @@ export default function SmartIrrigationPage() {
       }
     }
 
+    const fallback = resolveUserCoords(user?.district, user?.state);
     if (typeof navigator !== "undefined" && "geolocation" in navigator) {
       navigator.geolocation.getCurrentPosition(
         pos => fetchForCoords(pos.coords.latitude, pos.coords.longitude),
-        () => fetchForCoords(19.9975, 73.7898),
+        () => fetchForCoords(fallback.lat, fallback.lon),
         { timeout: 5000 }
       );
     } else {
-      fetchForCoords(19.9975, 73.7898);
+      fetchForCoords(fallback.lat, fallback.lon);
     }
-  }, []);
+  }, [user?.district, user?.state]);
 
   // Live drip telemetry simulation loop
   useEffect(() => {

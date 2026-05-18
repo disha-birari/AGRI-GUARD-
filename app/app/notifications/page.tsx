@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
+import { resolveUserCoords } from "@/lib/geo";
 import { PJS, MRP, shadow } from "@/lib/ds";
 
 type Filter = "all" | "community" | "unread" | "weather" | "price" | "disease";
@@ -26,7 +27,10 @@ export default function NotificationsAndCommunityAlerts() {
   const [filter, setFilter] = useState<Filter>("all");
   const [notifs, setNotifs] = useState<any[]>([]);
   const [communityAlerts, setCommunityAlerts] = useState<any[]>([]);
-  const [userCoords, setUserCoords] = useState({ lat: 19.9975, lon: 73.7898 });
+  const [userCoords, setUserCoords] = useState(() => {
+    const p = resolveUserCoords(user?.district, user?.state);
+    return { lat: p.lat, lon: p.lon };
+  });
   const [hoveredAlert, setHoveredAlert] = useState<any | null>(null);
 
   // Load user GPS coordinates if available

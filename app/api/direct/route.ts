@@ -186,7 +186,39 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid order parameters" }, { status: 400 });
     }
 
-    const batch = directBatches.find(b => b.id === batchId);
+    let batch: DirectHarvestBatch | undefined = directBatches.find(b => b.id === batchId);
+    if (!batch && supabase) {
+      try {
+        const { data: r } = await supabase.from("direct_batches").select("*").eq("id", batchId).maybeSingle();
+        if (r) {
+          batch = {
+            id: r.id,
+            farmerId: r.farmer_id || "f-user",
+            farmerName: r.farmer_name,
+            farmerVillage: r.farmer_village || "",
+            farmerDistrict: r.farmer_district || "",
+            farmerPhone: r.farmer_phone || "",
+            crop: r.crop,
+            variety: r.variety || "",
+            harvestSchedule: r.harvest_schedule || "Tomorrow Morning",
+            hoursFromHarvest: r.hours_from_harvest || 8,
+            availableKg: Number(r.available_kg),
+            minOrderKg: Number(r.min_order_kg || 5),
+            farmerPricePerKg: Number(r.farmer_price_per_kg),
+            mandiDistressPricePerKg: Number(r.mandi_distress_price_per_kg || 10),
+            supermarketPricePerKg: Number(r.supermarket_price_per_kg || 50),
+            bioCertification: r.bio_certification || "100% Organic",
+            pesticideFreeDays: r.pesticide_free_days || 30,
+            rating: Number(r.rating || 5.0),
+            reviewsCount: r.reviews_count || 0,
+            image: r.image || "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=600&auto=format&fit=crop",
+            societyGroupDiscountPercent: Number(r.society_group_discount_percent || 10),
+          };
+        }
+      } catch {
+        // Ignore lookup error
+      }
+    }
     if (!batch) {
       return NextResponse.json({ error: "Selected harvest batch not found." }, { status: 404 });
     }
