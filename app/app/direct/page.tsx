@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
+import { getLatestPhiStatus } from "@/lib/phi-tracker";
 
 export default function DirectMarketplacePage() {
   const { d, isDark } = useTheme();
@@ -39,6 +40,7 @@ export default function DirectMarketplacePage() {
   const [newSupermarketPrice, setNewSupermarketPrice] = useState(48);
   const [newBioCert, setNewBioCert] = useState<"100% Organic" | "Low-Residue Bio-Input" | "Natural Farming (SPNF)">("100% Organic");
   const [newHarvestSchedule, setNewHarvestSchedule] = useState("Tomorrow, 6:00 AM");
+  const phiStatus = getLatestPhiStatus(user?.id);
 
   const fetchBatches = async () => {
     setLoading(true);
@@ -207,6 +209,15 @@ export default function DirectMarketplacePage() {
           <Leaf size={14} />Organic & Natural Only
         </button>
       </div>
+
+      {!phiStatus.isSafeToHarvest && phiStatus.latest && (
+        <div style={{ marginBottom: 16, padding: "10px 14px", borderRadius: 10, background: "rgba(194,65,12,0.08)", border: "1px solid rgba(194,65,12,0.28)", display: "flex", alignItems: "center", gap: 10 }}>
+          <AlertCircle size={16} color="#c2410c" style={{ flexShrink: 0 }} />
+          <p style={{ fontFamily: MRP, fontSize: 12.5, color: d.text, margin: 0 }}>
+            <strong>PHI Safety Notice:</strong> Your last logged spray (<strong>{phiStatus.latest.chemical}</strong>) has <strong>{phiStatus.daysRemaining} day(s)</strong> remaining before safe harvest.
+          </p>
+        </div>
+      )}
 
       {/* Harvest Batch Cards Grid */}
       {!loading && batches.length === 0 ? (

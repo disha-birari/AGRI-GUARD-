@@ -19,6 +19,7 @@ import type { PesticideLabelData, SoilHealthCardData } from "@/lib/ocr-engine";
 import { extractTextWithTesseract, extractTextFromPdf, type ClientOcrProgress } from "@/lib/client-ocr";
 import { computeSha256Hex, computeImageDHash, findDuplicateImage, recordImageHash } from "@/lib/image-hash";
 import { downloadPdfDocument } from "@/lib/pdf-builder";
+import { recordChemicalSpray } from "@/lib/phi-tracker";
 
 type OCRMode = "pesticide" | "soil_card";
 
@@ -122,6 +123,13 @@ export default function AgriOCRPage() {
       if (mode === "pesticide") {
         setPesticideData(json.data);
         setSoilData(null);
+        if (json.data?.preHarvestIntervalDays >= 0) {
+          recordChemicalSpray(
+            user?.id,
+            json.data.activeIngredient || json.data.tradeName || "Agrochemical",
+            json.data.preHarvestIntervalDays
+          );
+        }
       } else {
         setSoilData(json.data);
         setPesticideData(null);

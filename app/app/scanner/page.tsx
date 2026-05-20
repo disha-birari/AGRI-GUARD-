@@ -75,6 +75,7 @@ export default function DigitalDoctorScanner() {
   const [saved, setSaved] = useState(false);
   const [reported, setReported] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [plotTag, setPlotTag] = useState("Plot A");
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [errorText, setErrorText] = useState("");
 
@@ -284,7 +285,7 @@ export default function DigitalDoctorScanner() {
         severity: result.severity,
         status: result.disease === "Healthy" ? "healthy" : "treated",
         img: image?.startsWith("http") ? image : "photo-1416879595882-3373a0480b5b",
-        treatment_summary: treatmentSummary,
+        treatment_summary: `${plotTag.trim() ? `[${plotTag.trim()}] ` : ""}${treatmentSummary}`,
       });
       setSaved(true);
       toast.success("Scan & treatment plan saved to your personal Season History.");
@@ -680,6 +681,16 @@ export default function DigitalDoctorScanner() {
                     </div>
                   );
                 })()}
+
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <label style={{ fontFamily: MRP, fontWeight: 700, fontSize: 12, color: d.textSub, whiteSpace: "nowrap" }}>Field Plot:</label>
+                  <input
+                    value={plotTag}
+                    onChange={e => setPlotTag(e.target.value)}
+                    placeholder="e.g. North Tomato Plot"
+                    style={{ flex: 1, padding: "7px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 12.5, outline: "none" }}
+                  />
+                </div>
 
                 <div style={{ display: "flex", gap: 10 }}>
                   <button 

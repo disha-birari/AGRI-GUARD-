@@ -24,6 +24,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "AgriGuard — Precision Crop Intelligence & Mandi Platform",
   description: "Clinical-grade crop disease diagnosis, multilingual ICAR agronomy advisor, FAO-56 irrigation ledger, and live AGMARKNET mandi arbitrage.",
+  manifest: "/manifest.json",
 };
 
 export default function RootLayout({

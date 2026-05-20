@@ -1,0 +1,10 @@
+{
+  "name": "AgriGuard — Precision Crop Intelligence",
+  "short_name": "AgriGuard",
+  "description": "AI crop disease diagnostics, 9-language ICAR voice advisor, FAO-56 drip ledger, and live mandi arbitrage.",
+  "start_url": "/app/dashboard",
+  "display": "standalone",
+  "background_color": "#f7f7f4",
+  "theme_color": "#166534",
+  "orientation": "portrait-primary"
+}
