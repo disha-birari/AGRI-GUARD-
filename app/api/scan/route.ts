@@ -107,9 +107,13 @@ export async function POST(req: NextRequest) {
       throw new Error("Could not resolve image payload for Gemini Vision");
     }
 
+    const cvTelemetryLine = hasPixelMetrics
+      ? `Pre-computed Pixel CV telemetry: Foliage Coverage ${mlFeatures.foliageCoveragePercent}% (isLeafLike=${mlFeatures.isLeafLike}), Necrosis ${mlFeatures.necrosisSpotRatio}%, Chlorosis ${mlFeatures.chlorosisYellowIndex}%, Chlorophyll ${mlFeatures.chlorophyllIndex}%.`
+      : `No client-side pixel CV metrics were provided; inspect the image pixels directly.`;
+
     const promptText = `
       Analyze this crop leaf photo carefully for Indian agricultural conditions.
-      Pre-computed Pixel CV telemetry: Foliage Coverage ${mlFeatures.foliageCoveragePercent ?? "N/A"}% (isLeafLike=${mlFeatures.isLeafLike ?? true}), Necrosis ${mlFeatures.necrosisSpotRatio}%, Chlorosis ${mlFeatures.chlorosisYellowIndex ?? "N/A"}%, Chlorophyll ${mlFeatures.chlorophyllIndex}%.
+      ${cvTelemetryLine}
       First verify that the photo actually shows plant foliage; if it does not show a plant or leaf, note that clearly in "desc".
       Identify the crop type, disease or pathogen status, AI confidence score, and severity level.
       Provide structured dual-track treatment recommendations:
@@ -148,14 +152,18 @@ export async function POST(req: NextRequest) {
     const parsedData = JSON.parse(cleanJsonResponse(responseText));
     return NextResponse.json({
       ...parsedData,
-      mlMetrics: {
-        chlorophyllIndex: mlFeatures.chlorophyllIndex,
-        chlorosisYellowIndex: mlFeatures.chlorosisYellowIndex,
-        necrosisSpotRatio: mlFeatures.necrosisSpotRatio,
-        foliageCoveragePercent: mlFeatures.foliageCoveragePercent,
-        isLeafLike: mlFeatures.isLeafLike,
-        source: "hybrid_cv_gemini"
-      }
+      mlMetrics: hasPixelMetrics
+        ? {
+            chlorophyllIndex: mlFeatures.chlorophyllIndex,
+            chlorosisYellowIndex: mlFeatures.chlorosisYellowIndex,
+            necrosisSpotRatio: mlFeatures.necrosisSpotRatio,
+            foliageCoveragePercent: mlFeatures.foliageCoveragePercent,
+            isLeafLike: mlFeatures.isLeafLike,
+            source: "hybrid_cv_gemini",
+          }
+        : {
+            source: "gemini_vision_only",
+          },
     });
   } catch (err: any) {
     console.error("Scanning API fallback:", err);
