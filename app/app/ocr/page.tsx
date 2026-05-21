@@ -123,7 +123,7 @@ export default function AgriOCRPage() {
       if (mode === "pesticide") {
         setPesticideData(json.data);
         setSoilData(null);
-        if (json.data?.preHarvestIntervalDays >= 0) {
+        if (json.data?.matchedFromInput && typeof json.data?.preHarvestIntervalDays === "number") {
           recordChemicalSpray(
             user?.id,
             json.data.activeIngredient || json.data.tradeName || "Agrochemical",
@@ -431,6 +431,14 @@ export default function AgriOCRPage() {
 
           {pesticideData && (
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              {!pesticideData.matchedFromInput && (
+                <div style={{ padding: "10px 12px", borderRadius: 8, background: "rgba(194,65,12,0.1)", border: "1px solid rgba(194,65,12,0.3)", display: "flex", gap: 8, alignItems: "flex-start" }}>
+                  <AlertTriangle size={15} color="#c2410c" style={{ marginTop: 2, flexShrink: 0 }} />
+                  <p style={{ fontFamily: MRP, fontSize: 12, color: "#c2410c", margin: 0 }}>
+                    <strong>Unverified Input:</strong> No known agrochemical, dosage, or formulation was detected in the text. Do not mix or spray without reading the physical container label.
+                  </p>
+                </div>
+              )}
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
                 <div>
                   <span style={{ fontFamily: MRP, fontWeight: 800, fontSize: 10, color: "#c4501a", textTransform: "uppercase" }}>
@@ -457,7 +465,7 @@ export default function AgriOCRPage() {
                     gap: 4,
                   }}
                 >
-                  <Clock size={12} /> PHI: {pesticideData.preHarvestIntervalDays} days
+                  <Clock size={12} /> PHI: {pesticideData.preHarvestIntervalDays !== null ? `${pesticideData.preHarvestIntervalDays} days` : "Not detected"}
                 </span>
               </div>
 
@@ -500,6 +508,14 @@ export default function AgriOCRPage() {
 
           {soilData && (
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              {!soilData.matchedFromInput && (
+                <div style={{ padding: "10px 12px", borderRadius: 8, background: "rgba(194,65,12,0.1)", border: "1px solid rgba(194,65,12,0.3)", display: "flex", gap: 8, alignItems: "flex-start" }}>
+                  <AlertTriangle size={15} color="#c2410c" style={{ marginTop: 2, flexShrink: 0 }} />
+                  <p style={{ fontFamily: MRP, fontSize: 12, color: "#c2410c", margin: 0 }}>
+                    <strong>No Soil Metrics Detected:</strong> No pH, Organic Carbon, or NPK numbers were found in the input. Upload a clearer Soil Health Card photo or paste the card values.
+                  </p>
+                </div>
+              )}
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                 <div>
                   <span style={{ fontFamily: MRP, fontWeight: 800, fontSize: 10, color: "#456348", textTransform: "uppercase" }}>
@@ -520,16 +536,16 @@ export default function AgriOCRPage() {
                     fontSize: 11,
                   }}
                 >
-                  pH {soilData.ph} ({soilData.phStatus})
+                  pH {soilData.ph !== null ? soilData.ph : "N/A"} ({soilData.phStatus})
                 </span>
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 10 }}>
                 {[
-                  { label: "Organic Carbon", val: `${soilData.organicCarbonPercent}%`, warn: soilData.organicCarbonPercent < 0.5 },
-                  { label: "Nitrogen (N)", val: `${soilData.nitrogenKgPerAcre} kg/ac`, warn: soilData.nitrogenKgPerAcre < 120 },
-                  { label: "Phosphorus (P)", val: `${soilData.phosphorusKgPerAcre} kg/ac`, warn: soilData.phosphorusKgPerAcre < 14 },
-                  { label: "Potassium (K)", val: `${soilData.potassiumKgPerAcre} kg/ac`, warn: soilData.potassiumKgPerAcre < 110 },
+                  { label: "Organic Carbon", val: soilData.organicCarbonPercent !== null ? `${soilData.organicCarbonPercent}%` : "Not detected", warn: soilData.organicCarbonPercent !== null && soilData.organicCarbonPercent < 0.5 },
+                  { label: "Nitrogen (N)", val: soilData.nitrogenKgPerAcre !== null ? `${soilData.nitrogenKgPerAcre} kg/ac` : "Not detected", warn: soilData.nitrogenKgPerAcre !== null && soilData.nitrogenKgPerAcre < 120 },
+                  { label: "Phosphorus (P)", val: soilData.phosphorusKgPerAcre !== null ? `${soilData.phosphorusKgPerAcre} kg/ac` : "Not detected", warn: soilData.phosphorusKgPerAcre !== null && soilData.phosphorusKgPerAcre < 14 },
+                  { label: "Potassium (K)", val: soilData.potassiumKgPerAcre !== null ? `${soilData.potassiumKgPerAcre} kg/ac` : "Not detected", warn: soilData.potassiumKgPerAcre !== null && soilData.potassiumKgPerAcre < 110 },
                 ].map(m => (
                   <div key={m.label} style={{ padding: 10, borderRadius: 10, background: d.bgAlt, border: `1px solid ${d.border}` }}>
                     <p style={{ fontFamily: MRP, fontSize: 10, color: d.textMuted, margin: "0 0 2px" }}>{m.label}</p>
@@ -566,11 +582,11 @@ export default function AgriOCRPage() {
                       title: "AGRI-GUARD - SOIL HEALTH CARD AMENDMENT PLAN",
                       subtitle: `Sample ID: ${soilData.sampleId || "N/A"} | Farmer: ${soilData.farmerName || user?.name || "Registered Farmer"}`,
                       metadata: {
-                        "Soil pH": `${soilData.ph} (${soilData.phStatus})`,
-                        "Organic Carbon": `${soilData.organicCarbonPercent}%`,
-                        "Nitrogen (N)": `${soilData.nitrogenKgPerAcre} kg/acre`,
-                        "Phosphorus (P)": `${soilData.phosphorusKgPerAcre} kg/acre`,
-                        "Potassium (K)": `${soilData.potassiumKgPerAcre} kg/acre`,
+                        "Soil pH": `${soilData.ph ?? "Not detected"} (${soilData.phStatus})`,
+                        "Organic Carbon": soilData.organicCarbonPercent !== null ? `${soilData.organicCarbonPercent}%` : "Not detected",
+                        "Nitrogen (N)": soilData.nitrogenKgPerAcre !== null ? `${soilData.nitrogenKgPerAcre} kg/acre` : "Not detected",
+                        "Phosphorus (P)": soilData.phosphorusKgPerAcre !== null ? `${soilData.phosphorusKgPerAcre} kg/acre` : "Not detected",
+                        "Potassium (K)": soilData.potassiumKgPerAcre !== null ? `${soilData.potassiumKgPerAcre} kg/acre` : "Not detected",
                       },
                       sections: [
                         {

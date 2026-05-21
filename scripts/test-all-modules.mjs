@@ -373,6 +373,21 @@ runTest("OCR engine parses Soil Health Card NPK metrics from text and generates 
   assert.ok(parsed.recommendations.some(r => r.toLowerCase().includes("acidic")));
 });
 
+runTest("OCR engine does NOT fabricate pesticide doses or soil NPK for random unrecognized text", () => {
+  const pest = agriOCREngine.parsePesticideLabel("hello random text xyz");
+  assert.equal(pest.matchedFromInput, false);
+  assert.equal(pest.preHarvestIntervalDays, null);
+  assert.ok(pest.recommendedDosagePerLiter.toLowerCase().includes("not detected"));
+
+  const soil = agriOCREngine.parseSoilHealthCard("hello random text xyz");
+  assert.equal(soil.matchedFromInput, false);
+  assert.equal(soil.ph, null);
+  assert.equal(soil.nitrogenKgPerAcre, null);
+  assert.equal(soil.potassiumKgPerAcre, null);
+  assert.equal(soil.phStatus, "Unknown");
+  assert.ok(!soil.recommendations.some(r => r.toLowerCase().includes("no chemical potash")));
+});
+
 // ─────────────────────────────────────────────────────────────
 // 15. PERCEPTUAL dHash & SHA-256 DUPLICATE PREVENTION TEST
 // ─────────────────────────────────────────────────────────────
