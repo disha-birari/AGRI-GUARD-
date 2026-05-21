@@ -207,24 +207,43 @@ export default function DigitalDoctorScanner() {
       }
 
       const data = await res.json();
-      const diseaseStr = String(data.disease || "Late Blight");
+      const hasAnyTreatments = Boolean(
+        data.treatments?.length || data.organicTreatments?.length || data.chemicalTreatments?.length
+      );
+      const isNonLeaf =
+        data.mlMetrics?.isLeafLike === false ||
+        String(data.disease || "").toLowerCase().includes("not a leaf") ||
+        (!hasAnyTreatments && data.disease !== "Healthy");
+
+      if (isNonLeaf || !data.treatments?.length) {
+        if (data.disease !== "Healthy") {
+          clearInterval(interval);
+          setProgress(0);
+          setScanning(false);
+          setResult(null);
+          setErrorText("We could not see a leaf. Take a close photo in daylight.");
+          return;
+        }
+      }
+
+      const diseaseStr = String(data.disease || "Unrecognized Condition");
       const diseaseLower = diseaseStr.toLowerCase();
       const knowledgeKey = Object.keys(DISEASE_KNOWLEDGE).find(
         k => k.toLowerCase() === diseaseLower || diseaseLower.includes(k.toLowerCase())
       );
-      const matchedKnowledge = DISEASE_KNOWLEDGE[knowledgeKey || "Late Blight"];
+      const matchedKnowledge = knowledgeKey ? DISEASE_KNOWLEDGE[knowledgeKey] : undefined;
 
       const finalResult: ScanResult = {
-        crop: data.crop || matchedKnowledge.crop,
+        crop: data.crop || matchedKnowledge?.crop || cropHint,
         disease: diseaseStr,
-        confidence: data.confidence || 94,
-        severity: (data.severity as any) || matchedKnowledge.treatments.severity,
-        desc: data.desc || matchedKnowledge.desc,
-        treatments: (data.treatments?.length ? data.treatments : matchedKnowledge.treatments.chemical),
-        organicTreatments: (data.organicTreatments?.length ? data.organicTreatments : matchedKnowledge.treatments.organic),
-        chemicalTreatments: (data.chemicalTreatments?.length ? data.chemicalTreatments : matchedKnowledge.treatments.chemical),
-        preventive: (data.preventive?.length ? data.preventive : matchedKnowledge.treatments.preventive),
-        timeWindow: data.timeWindow || matchedKnowledge.treatments.timeWindow,
+        confidence: typeof data.confidence === "number" ? data.confidence : 0,
+        severity: (data.severity as any) || matchedKnowledge?.treatments.severity || "Low",
+        desc: data.desc || matchedKnowledge?.desc || "Diagnosis completed.",
+        treatments: data.treatments || [],
+        organicTreatments: data.organicTreatments?.length ? data.organicTreatments : (matchedKnowledge?.treatments.organic || []),
+        chemicalTreatments: data.chemicalTreatments?.length ? data.chemicalTreatments : (matchedKnowledge?.treatments.chemical || []),
+        preventive: data.preventive?.length ? data.preventive : (matchedKnowledge?.treatments.preventive || []),
+        timeWindow: data.timeWindow || matchedKnowledge?.treatments.timeWindow || "Monitor crop closely",
         mlMetrics: data.mlMetrics || (pixelMetrics ? {
           chlorophyllIndex: pixelMetrics.chlorophyllIndex,
           necrosisSpotRatio: pixelMetrics.necrosisSpotRatio,

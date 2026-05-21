@@ -3,6 +3,28 @@ import { foliarMLClassifier } from "@/lib/ml-classifier";
 import { ragEngine } from "@/lib/rag-engine";
 import { cleanJsonResponse, generateGeminiContent, resolveImageData } from "@/lib/gemini";
 
+function buildNonLeafResponse(cropHint: string, mlFeatures: any, source: string) {
+  return NextResponse.json({
+    crop: cropHint,
+    disease: "Not a leaf / low foliage signal",
+    confidence: mlFeatures?.confidenceScore ?? 0,
+    severity: "None",
+    desc: "No clear green or yellow crop foliage was detected in this photo. Please frame a close-up of a crop leaf in daylight.",
+    timeWindow: "Retake leaf photo",
+    organicTreatments: [],
+    chemicalTreatments: [],
+    treatments: [],
+    mlMetrics: {
+      chlorophyllIndex: mlFeatures?.chlorophyllIndex ?? 0,
+      chlorosisYellowIndex: mlFeatures?.chlorosisYellowIndex ?? 0,
+      necrosisSpotRatio: mlFeatures?.necrosisSpotRatio ?? 0,
+      foliageCoveragePercent: mlFeatures?.foliageCoveragePercent ?? 0,
+      isLeafLike: false,
+      source,
+    },
+  });
+}
+
 export async function POST(req: NextRequest) {
   let cropHint = "Crop";
   let mlFeatures: any = null;
@@ -47,25 +69,7 @@ export async function POST(req: NextRequest) {
       }
 
       if (!mlFeatures.isLeafLike) {
-        return NextResponse.json({
-          crop: cropHint,
-          disease: "Not a leaf / low foliage signal",
-          confidence: mlFeatures.confidenceScore,
-          severity: "None",
-          desc: `Browser pixel CV detected only ${mlFeatures.foliageCoveragePercent}% plant foliage coverage. Please frame a clear close-up of a crop leaf.`,
-          timeWindow: "Retake leaf photo",
-          organicTreatments: [],
-          chemicalTreatments: [],
-          treatments: [],
-          mlMetrics: {
-            chlorophyllIndex: mlFeatures.chlorophyllIndex,
-            chlorosisYellowIndex: mlFeatures.chlorosisYellowIndex,
-            necrosisSpotRatio: mlFeatures.necrosisSpotRatio,
-            foliageCoveragePercent: mlFeatures.foliageCoveragePercent,
-            isLeafLike: mlFeatures.isLeafLike,
-            source: "pixel_rgb_hsv"
-          }
-        });
+        return buildNonLeafResponse(cropHint, mlFeatures, "pixel_rgb_hsv");
       }
 
       // Local ICAR RAG Grounded Diagnosis using real pixel metrics
@@ -172,6 +176,10 @@ export async function POST(req: NextRequest) {
         { error: "Vision diagnosis failed and no decoded pixel metrics were available. Please upload a valid crop leaf photo." },
         { status: 502 }
       );
+    }
+
+    if (!mlFeatures.isLeafLike) {
+      return buildNonLeafResponse(cropHint, mlFeatures, "local_icar_rag_fallback");
     }
 
     const condition = mlFeatures.predictedCondition || "Foliar Stress";
