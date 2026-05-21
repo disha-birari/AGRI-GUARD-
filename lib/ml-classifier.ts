@@ -167,30 +167,28 @@ export class FoliarMLClassifier {
   }
 
   /**
-   * Server/CLI fallback feature extractor when raw decoded RGBA pixels are not provided.
+   * Server/CLI fallback when raw decoded RGBA pixels are not provided.
+   * Never fabricates chlorophyll/necrosis numbers from a string hash.
    */
-  public analyzeFeatures(base64Image: string, cropHint: string = "Tomato"): FoliarMLFeatures {
-    let hash = 0;
-    const sampleLen = Math.min(base64Image.length, 1000);
-    for (let i = 0; i < sampleLen; i++) {
-      hash = (hash << 5) - hash + base64Image.charCodeAt(i);
-      hash |= 0;
-    }
-    const seed = Math.abs(hash) % 100;
+  public analyzeFeatures(imagePayload: string, _cropHint: string = "Tomato"): FoliarMLFeatures {
+    const trimmed = (imagePayload || "").trim();
+    const isValidImageFormat =
+      /^data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+$/.test(trimmed) ||
+      /^https?:\/\/\S+$/i.test(trimmed);
 
-    const chlorophyllIndex = Math.max(18, Math.min(95, 80 - (seed % 45)));
-    const necrosisSpotRatio = Math.max(5, Math.min(72, 10 + (seed % 58)));
-    const chlorosisYellowIndex = Math.max(10, Math.min(78, 20 + ((seed * 2) % 48)));
-
-    return classifyFromIndices(
-      chlorophyllIndex,
-      chlorosisYellowIndex,
-      necrosisSpotRatio,
-      68,
-      true,
-      cropHint,
-      "heuristic_fallback"
-    );
+    return {
+      chlorophyllIndex: 0,
+      chlorosisYellowIndex: 0,
+      necrosisSpotRatio: 0,
+      foliageCoveragePercent: 0,
+      isLeafLike: false,
+      estimatedSeverity: "Low",
+      predictedCondition: isValidImageFormat
+        ? "Pixel Data Unavailable (Requires Browser Canvas or Vision AI)"
+        : "Invalid Image Payload",
+      confidenceScore: 0,
+      analysisMode: "heuristic_fallback",
+    };
   }
 }
 
