@@ -154,6 +154,18 @@ export async function POST(req: NextRequest) {
     );
 
     const parsedData = JSON.parse(cleanJsonResponse(responseText));
+    const geminiDisease = String(parsedData.disease || "");
+    if (
+      (hasPixelMetrics && !mlFeatures.isLeafLike) ||
+      /not a (?:plant )?leaf|no (?:plant|leaf)|not plant|unrecognized/i.test(geminiDisease)
+    ) {
+      return buildNonLeafResponse(
+        cropHint,
+        mlFeatures,
+        hasPixelMetrics ? "hybrid_cv_gemini" : "gemini_vision_only"
+      );
+    }
+
     return NextResponse.json({
       ...parsedData,
       mlMetrics: hasPixelMetrics
