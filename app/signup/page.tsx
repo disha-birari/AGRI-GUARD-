@@ -19,7 +19,7 @@ export default function Signup() {
 
   const [step, setStep] = useState(1);
   const [role, setRole] = useState<"farmer" | "buyer" | "expert">("farmer");
-  const [form, setForm] = useState({ name: "", email: "", phone: "", password: "", state: "Maharashtra", district: "", village: "", farmSize: "", crops: [] as string[] });
+  const [form, setForm] = useState({ name: "", email: "", phone: "", password: "", state: "Maharashtra", district: "", village: "", farmSize: "", buyerType: "Wholesaler", crops: [] as string[] });
   const [loading, setLoading] = useState(false);
 
   const primaryBtn = isDark ? "#34d399" : "#166534";
@@ -93,10 +93,11 @@ export default function Signup() {
             district: form.district,
             village: form.village,
             farmSize: form.farmSize,
+            buyerType: role === "buyer" ? (form.buyerType as any) : undefined,
             crops: form.crops,
           });
 
-          router.push(role === "expert" ? "/expert/dashboard" : role === "buyer" ? "/app/direct" : "/app/dashboard");
+          router.push(role === "expert" ? "/expert/dashboard" : role === "buyer" ? "/buyer/dashboard" : "/app/dashboard");
         }
       } catch (err: any) {
         toast.error(err.message || "Failed to create account. Verify details.");
@@ -117,6 +118,7 @@ export default function Signup() {
           district: form.district,
           village: form.village,
           farmSize: form.farmSize,
+          buyerType: role === "buyer" ? (form.buyerType as any) : undefined,
           crops: form.crops,
         };
         try {
@@ -136,7 +138,7 @@ export default function Signup() {
           joined: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }),
         });
         login(newUser);
-        router.push(role === "expert" ? "/expert/dashboard" : role === "buyer" ? "/app/direct" : "/app/dashboard");
+        router.push(role === "expert" ? "/expert/dashboard" : role === "buyer" ? "/buyer/dashboard" : "/app/dashboard");
       }, 450);
     }
   };
@@ -282,6 +284,12 @@ export default function Signup() {
                 </h2>
                 {role === "buyer" ? (
                   <div style={{ display: "flex", flexDirection: "column", gap: 14, marginBottom: 22 }}>
+                    <div>
+                      <label style={{ fontFamily: MRP, fontWeight: 600, fontSize: 12.5, color: d.textSub, display: "block", marginBottom: 6 }}>Buyer Category</label>
+                      <select value={form.buyerType} onChange={e => set("buyerType", e.target.value)} style={{ width: "100%", padding: "11px 14px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 14, outline: "none", boxSizing: "border-box" }}>
+                        {["Wholesaler", "Retailer", "Restaurant", "Exporter", "Dealer", "Society"].map(bt => <option key={bt}>{bt}</option>)}
+                      </select>
+                    </div>
                     <div>
                       <label style={{ fontFamily: MRP, fontWeight: 600, fontSize: 12.5, color: d.textSub, display: "block", marginBottom: 6 }}>State</label>
                       <select value={form.state} onChange={e => set("state", e.target.value)} style={{ width: "100%", padding: "11px 14px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 14, outline: "none", boxSizing: "border-box" }}>

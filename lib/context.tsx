@@ -7,6 +7,8 @@ import { translateUI, type UILang } from "./i18n";
 
 export type Role = "farmer" | "buyer" | "expert" | "admin";
 
+export type BuyerCategory = "Wholesaler" | "Retailer" | "Restaurant" | "Exporter" | "Dealer" | "Society";
+
 export interface User {
   id: string;
   name: string;
@@ -14,6 +16,7 @@ export interface User {
   role: Role;
   avatar: string;
   language: string;
+  buyerType?: BuyerCategory;
   phone?: string;
   state?: string;
   district?: string;

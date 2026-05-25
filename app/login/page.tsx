@@ -62,7 +62,7 @@ export default function Login() {
             crops: profile?.crops || undefined,
           });
 
-          const dest = role === "expert" ? "/expert/dashboard" : role === "admin" ? "/admin/dashboard" : role === "buyer" ? "/app/direct" : "/app/dashboard";
+          const dest = role === "expert" ? "/expert/dashboard" : role === "admin" ? "/admin/dashboard" : role === "buyer" ? "/buyer/dashboard" : "/app/dashboard";
           router.push(dest);
         }
       } catch (err: any) {
@@ -92,7 +92,7 @@ export default function Login() {
         if (matched) {
           const { password: _pw, ...userProfile } = matched;
           login(userProfile);
-          const dest = userProfile.role === "expert" ? "/expert/dashboard" : userProfile.role === "admin" ? "/admin/dashboard" : userProfile.role === "buyer" ? "/app/direct" : "/app/dashboard";
+          const dest = userProfile.role === "expert" ? "/expert/dashboard" : userProfile.role === "admin" ? "/admin/dashboard" : userProfile.role === "buyer" ? "/buyer/dashboard" : "/app/dashboard";
           router.push(dest);
         } else {
           setError("Invalid credentials. Sign up for a new account or try a demo account below.");
@@ -133,7 +133,7 @@ export default function Login() {
         joined: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }),
       });
       login(demo);
-      const dest = role === "expert" ? "/expert/dashboard" : role === "admin" ? "/admin/dashboard" : role === "buyer" ? "/app/direct" : "/app/dashboard";
+      const dest = role === "expert" ? "/expert/dashboard" : role === "admin" ? "/admin/dashboard" : role === "buyer" ? "/buyer/dashboard" : "/app/dashboard";
       router.push(dest);
     }, 350);
   };

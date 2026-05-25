@@ -359,3 +359,36 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
+
+-- ============================================================
+-- 17. B2B / DIRECT TRADE LIFECYCLE (ENQUIRIES, CONTRACTS, SETTLEMENTS)
+-- ============================================================
+create table if not exists public.trade_enquiries (
+  id text primary key,
+  payload jsonb not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.trade_enquiries enable row level security;
+create policy "Authenticated users can read trade enquiries" on public.trade_enquiries for select using (auth.role() = 'authenticated');
+create policy "Authenticated users can upsert trade enquiries" on public.trade_enquiries for all using (auth.role() = 'authenticated');
+
+create table if not exists public.trade_contracts (
+  id text primary key,
+  payload jsonb not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.trade_contracts enable row level security;
+create policy "Authenticated users can read trade contracts" on public.trade_contracts for select using (auth.role() = 'authenticated');
+create policy "Authenticated users can upsert trade contracts" on public.trade_contracts for all using (auth.role() = 'authenticated');
+
+create table if not exists public.trade_settlements (
+  id text primary key,
+  payload jsonb not null,
+  settled_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.trade_settlements enable row level security;
+create policy "Authenticated users can read trade settlements" on public.trade_settlements for select using (auth.role() = 'authenticated');
+create policy "Authenticated users can upsert trade settlements" on public.trade_settlements for all using (auth.role() = 'authenticated');
