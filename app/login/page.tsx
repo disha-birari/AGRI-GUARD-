@@ -52,6 +52,7 @@ export default function Login() {
             name,
             email: profile?.email || authData.user.email || email,
             role,
+            buyerType: profile?.buyer_type || authData.user.user_metadata?.buyer_type || undefined,
             avatar: profile?.avatar || name.slice(0, 2).toUpperCase(),
             language: profile?.language || "en",
             phone: profile?.phone || undefined,

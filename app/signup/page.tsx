@@ -58,6 +58,7 @@ export default function Signup() {
             data: {
               name: form.name,
               role,
+              buyer_type: role === "buyer" ? form.buyerType : null,
               avatar: form.name.slice(0, 2).toUpperCase(),
               language: "en",
             },
@@ -75,6 +76,7 @@ export default function Signup() {
               district: form.district || null,
               village: form.village || null,
               farm_size: form.farmSize || null,
+              buyer_type: role === "buyer" ? form.buyerType : null,
               crops: form.crops,
             })
             .eq("id", authData.user.id);

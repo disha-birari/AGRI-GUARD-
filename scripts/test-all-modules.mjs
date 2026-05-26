@@ -524,13 +524,23 @@ runTest("resolveUserCoords resolves user district/state accurately without Nashi
 // ─────────────────────────────────────────────────────────────
 console.log("\n▶ MODULE 20: Commercial Buyer & Seller Trade Settlement Engine");
 
-import { computeSettlementBreakdown } from "../lib/trade-engine.ts";
+import { computeSettlementBreakdown, BUYER_PROFILES, TRADE_STAGES } from "../lib/trade-engine.ts";
 
 runTest("computeSettlementBreakdown computes gross, 2% escrow fee, and net seller payout accurately", () => {
   const res = computeSettlementBreakdown(500, 30, 0.02);
   assert.equal(res.grossAmountINR, 15000);
   assert.equal(res.platformFeeINR, 300);
   assert.equal(res.netSellerPayoutINR, 14700);
+});
+
+runTest("BUYER_PROFILES covers all commercial buyer roles and TRADE_STAGES covers 6-stage lifecycle", () => {
+  const roles = BUYER_PROFILES.map(p => p.type);
+  for (const required of ["Wholesaler", "Retailer", "Restaurant", "Exporter", "Dealer", "Society"]) {
+    assert.ok(roles.includes(required), `Missing buyer profile: ${required}`);
+  }
+  assert.equal(TRADE_STAGES.length, 6);
+  const stageKeys = TRADE_STAGES.map(s => s.key);
+  assert.deepEqual(stageKeys, ["enquiry", "quotation", "negotiation", "contract", "order", "settlement"]);
 });
 
 // ─────────────────────────────────────────────────────────────

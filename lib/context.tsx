@@ -116,6 +116,7 @@ export function Providers({ children }: { children: ReactNode }) {
             name: data.name || "New Farmer",
             email: data.email || email,
             role: data.role || "farmer",
+            buyerType: (data.buyer_type as BuyerCategory) || undefined,
             avatar: data.avatar || "RK",
             language: data.language || "en",
             phone: data.phone || undefined,
