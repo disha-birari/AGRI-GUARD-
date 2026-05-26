@@ -69,11 +69,89 @@ export default function Landing() {
   const { isDark, toggle, d } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [telemetry, setTelemetry] = useState<{
+    sprayStatus: string;
+    sprayLive: boolean;
+    et0: string | null;
+    et0Live: boolean;
+    bestMandiPrice: string | null;
+    mandiSource: string;
+    updatedAt: string | null;
+  }>({
+    sprayStatus: "CHECKING WEATHER…",
+    sprayLive: false,
+    et0: null,
+    et0Live: false,
+    bestMandiPrice: null,
+    mandiSource: "Loading…",
+    updatedAt: null,
+  });
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function loadPublicTelemetry() {
+      let sprayStatus = "OFFLINE — CHECK LOCAL FORECAST";
+      let sprayLive = false;
+      let et0: string | null = null;
+      let et0Live = false;
+      let bestMandiPrice: string | null = null;
+      let mandiSource = "Baseline unavailable";
+
+      try {
+        const wRes = await fetch(
+          "https://api.open-meteo.com/v1/forecast?latitude=19.9975&longitude=73.7898&hourly=precipitation_probability,wind_speed_10m&daily=et0_fao_evapotranspiration&forecast_days=1&timezone=auto"
+        );
+        if (wRes.ok) {
+          const wJson = await wRes.json();
+          const probs: number[] = wJson.hourly?.precipitation_probability?.slice(0, 6) || [];
+          const winds: number[] = wJson.hourly?.wind_speed_10m?.slice(0, 6) || [];
+          const maxRain = probs.length ? Math.max(...probs) : 0;
+          const maxWind = winds.length ? Math.max(...winds) : 0;
+          sprayStatus = maxRain < 40 && maxWind < 18 ? `SPRAY WINDOW: CLEAR (${maxRain}% rain)` : `HOLD SPRAY (${maxRain}% rain)`;
+          sprayLive = true;
+          const apiEt0 = wJson.daily?.et0_fao_evapotranspiration?.[0];
+          if (typeof apiEt0 === "number" && apiEt0 > 0) {
+            et0 = `${apiEt0.toFixed(1)} mm/day`;
+            et0Live = true;
+          }
+        }
+      } catch {
+        // Keep honest offline state
+      }
+
+      try {
+        const mRes = await fetch("/api/markets?crop=Tomato&weight=500&lat=19.9975&lon=73.7898");
+        if (mRes.ok) {
+          const mJson = await mRes.json();
+          if (mJson.bestMarket?.price) {
+            bestMandiPrice = `₹${Number(mJson.bestMarket.price).toLocaleString("en-IN")}/qtl`;
+            mandiSource = mJson.source === "live_agmarknet" ? "Live AGMARKNET" : "Reference APMC baseline";
+          }
+        }
+      } catch {
+        // Keep honest offline state
+      }
+
+      if (active) {
+        setTelemetry({
+          sprayStatus,
+          sprayLive,
+          et0,
+          et0Live,
+          bestMandiPrice,
+          mandiSource,
+          updatedAt: new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
+        });
+      }
+    }
+    loadPublicTelemetry();
+    return () => { active = false; };
   }, []);
 
   const primaryBtn = isDark ? "#34d399" : "#166534";
@@ -260,13 +338,18 @@ export default function Landing() {
                 <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(12,17,14,0.86) 0%, rgba(12,17,14,0.22) 55%, transparent 100%)" }} />
 
                 {/* Top telemetry badge */}
-                <div style={{ position: "absolute", top: 16, left: 16, right: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 11px", borderRadius: 7, background: "rgba(12,17,14,0.72)", backdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.14)" }}>
-                    <MapPin size={12} color="#34d399" />
-                    <span style={{ fontFamily: MRP, fontSize: 12, fontWeight: 600, color: "#f3f5f3" }}>Nashik Cluster · Live Telemetry</span>
+                <div style={{ position: "absolute", top: 16, left: 16, right: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 11px", borderRadius: 7, background: "rgba(12,17,14,0.78)", backdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.14)" }}>
+                    <MapPin size={12} color={telemetry.sprayLive ? "#34d399" : "#fbbf24"} />
+                    <span style={{ fontFamily: MRP, fontSize: 11.5, fontWeight: 600, color: "#f3f5f3" }}>
+                      Nashik Ref. Station · {telemetry.sprayLive ? "Open-Meteo Live" : "Sample / Offline"}
+                      {telemetry.updatedAt ? ` · ${telemetry.updatedAt}` : ""}
+                    </span>
                   </div>
-                  <div style={{ padding: "6px 11px", borderRadius: 7, background: "rgba(12,17,14,0.72)", backdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.14)" }}>
-                    <span style={{ fontFamily: MRP, fontSize: 11.5, fontWeight: 700, color: "#34d399" }}>SPRAY WINDOW: CLEAR</span>
+                  <div style={{ padding: "6px 11px", borderRadius: 7, background: "rgba(12,17,14,0.78)", backdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.14)" }}>
+                    <span style={{ fontFamily: MRP, fontSize: 11, fontWeight: 700, color: telemetry.sprayLive ? "#34d399" : "#fbbf24" }}>
+                      {telemetry.sprayStatus}
+                    </span>
                   </div>
                 </div>
 
@@ -286,29 +369,38 @@ export default function Landing() {
                     <div>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
                         <CheckCircle2 size={14} color={primaryBtn} />
-                        <span style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13.5, color: d.text }}>Tomato · Late Blight Detected</span>
+                        <span style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13.5, color: d.text }}>Illustrative Scan Preview · Tomato</span>
                       </div>
-                      <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>
-                        Mancozeb 75% WP (2.5 g/L) · Apply after 16:00 IST
+                      <p style={{ fontFamily: MRP, fontSize: 11.5, color: d.textMuted, margin: 0 }}>
+                        Demo UI only — chemical advice requires verified crop, label & agronomist review
                       </p>
                     </div>
-                    <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 12, padding: "4px 9px", borderRadius: 6, background: isDark ? "rgba(52,211,153,0.14)" : "#dcfce7", color: primaryBtn }}>
-                      96.4% Match
+                    <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 10.5, padding: "4px 8px", borderRadius: 6, background: isDark ? "rgba(251,191,36,0.16)" : "#fef3c7", color: isDark ? "#fbbf24" : "#92400e", whiteSpace: "nowrap" }}>
+                      SAMPLE DATA
                     </span>
                   </div>
 
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, paddingTop: 10, borderTop: `1px solid ${d.border}` }}>
                     <div>
-                      <p style={{ fontSize: 11, color: d.textMuted, margin: "0 0 2px" }}>Chlorophyll Index</p>
-                      <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 14, color: d.text, margin: 0 }}>0.74 SPAD</p>
+                      <p style={{ fontSize: 10.5, color: d.textMuted, margin: "0 0 2px" }}>Scan Confidence</p>
+                      <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13.5, color: d.text, margin: 0 }}>Sample Only</p>
+                      <p style={{ fontSize: 9.5, color: d.textMuted, margin: "2px 0 0" }}>Upload leaf to run</p>
                     </div>
                     <div>
-                      <p style={{ fontSize: 11, color: d.textMuted, margin: "0 0 2px" }}>Best Mandi Net</p>
-                      <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 14, color: d.text, margin: 0 }}>₹3,100/qtl</p>
+                      <p style={{ fontSize: 10.5, color: d.textMuted, margin: "0 0 2px" }}>Best Mandi (Tomato)</p>
+                      <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13.5, color: d.text, margin: 0 }}>
+                        {telemetry.bestMandiPrice || "—"}
+                      </p>
+                      <p style={{ fontSize: 9.5, color: d.textMuted, margin: "2px 0 0" }}>{telemetry.mandiSource}</p>
                     </div>
                     <div>
-                      <p style={{ fontSize: 11, color: d.textMuted, margin: "0 0 2px" }}>Drip Deficit</p>
-                      <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 14, color: d.text, margin: 0 }}>4.2 mm/day</p>
+                      <p style={{ fontSize: 10.5, color: d.textMuted, margin: "0 0 2px" }}>Reference ET₀</p>
+                      <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13.5, color: d.text, margin: 0 }}>
+                        {telemetry.et0 || "—"}
+                      </p>
+                      <p style={{ fontSize: 9.5, color: d.textMuted, margin: "2px 0 0" }}>
+                        {telemetry.et0Live ? "Open-Meteo Live" : "Unavailable offline"}
+                      </p>
                     </div>
                   </div>
                 </div>
