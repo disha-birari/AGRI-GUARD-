@@ -85,10 +85,17 @@ function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: numbe
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const crop = searchParams.get("crop") || "Tomato";
-    const weight = Number(searchParams.get("weight")) || 500; // in kg
-    const userLat = Number(searchParams.get("lat")) || 19.9975; // Nashik default
-    const userLon = Number(searchParams.get("lon")) || 73.7898;
+    const crop = (searchParams.get("crop") || "Tomato").trim();
+    const rawWeight = Number(searchParams.get("weight") ?? 500);
+    const weight = Number.isFinite(rawWeight) ? rawWeight : 500;
+    const rawLat = Number(searchParams.get("lat") ?? 19.9975);
+    const rawLon = Number(searchParams.get("lon") ?? 73.7898);
+    const userLat = Number.isFinite(rawLat) && rawLat >= -90 && rawLat <= 90 ? rawLat : 19.9975;
+    const userLon = Number.isFinite(rawLon) && rawLon >= -180 && rawLon <= 180 ? rawLon : 73.7898;
+
+    if (weight <= 0 || weight > 1000000) {
+      return NextResponse.json({ error: "weight must be between 1 and 1,000,000 kg." }, { status: 400 });
+    }
 
     const quintals = weight / 100;
 
@@ -158,11 +165,20 @@ export async function GET(req: NextRequest) {
     const lowestMarket = marketsData[marketsData.length - 1];
     const netAdvantage = bestMarket.netRevenue - lowestMarket.netRevenue;
 
+    const uncertaintyPct = source === "live_agmarknet" ? 3 : 10;
+    const confidence = source === "live_agmarknet" ? "high" : "low_reference_baseline";
+
     return NextResponse.json({
       crop,
       weightKg: weight,
       quintals,
       source,
+      confidence,
+      uncertaintyPct,
+      disclaimer:
+        source === "live_agmarknet"
+          ? "Prices reflect latest AGMARKNET modal prices; net revenue excludes mandi cess, loading/unloading, and spoilage loss."
+          : "Reference APMC baseline used because DATA_GOV_API_KEY is not configured or AGMARKNET returned no matching records. Verify live rates before dispatch.",
       markets: marketsData,
       bestMarket,
       netAdvantage,

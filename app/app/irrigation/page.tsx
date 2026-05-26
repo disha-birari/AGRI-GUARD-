@@ -9,16 +9,9 @@ import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
 import { resolveUserCoords } from "@/lib/geo";
 import { downloadIcsEvent } from "@/lib/calendar-export";
+import { calculateIrrigationRequirement, type DataSourceStatus, type SoilCategory } from "@/lib/agri-calculations";
 import { PJS, MRP, shadow } from "@/lib/ds";
 import { toast } from "sonner";
-
-const CROP_KC_CURVES: Record<string, [number, number, number]> = {
-  Tomato: [0.6, 1.15, 0.8],
-  Onion:  [0.7, 1.05, 0.75],
-  Wheat:  [0.4, 1.15, 0.4],
-  Chilli: [0.6, 1.05, 0.9],
-  Grapes: [0.3, 0.85, 0.45],
-};
 
 export default function SmartIrrigationPage() {
   const { d, isDark } = useTheme();
@@ -26,9 +19,11 @@ export default function SmartIrrigationPage() {
 
   const [crop, setCrop] = useState("Tomato");
   const [cropAgeDays, setCropAgeDays] = useState(45); // Vegetative/Flowering stage
-  const [soilType, setSoilType] = useState<"Black Cotton (Clayey)" | "Red Loamy" | "Sandy Loam">("Black Cotton (Clayey)");
+  const [soilType, setSoilType] = useState<SoilCategory>("Black Cotton (Clayey)");
   const [farmAcres, setFarmAcres] = useState(2.5);
-  const [dripDripperDischargeLph, setDripDripperDischargeLph] = useState(4); // 4 Liters/hour per dripper
+  const [drippersPerAcre, setDrippersPerAcre] = useState(2400);
+  const [dripDripperDischargeLph, setDripDripperDischargeLph] = useState(4); // L/h per emitter
+  const [dataSource, setDataSource] = useState<DataSourceStatus>("baseline_fallback");
 
   // Real-time Weather Telemetry for Evapotranspiration
   const [weatherData, setWeatherData] = useState<{
@@ -55,28 +50,22 @@ export default function SmartIrrigationPage() {
 
 
 
-  // Calculate Crop-Specific Coefficient Kc (FAO-56)
-  const getCropKc = () => {
-    const [initKc, midKc, lateKc] = CROP_KC_CURVES[crop] || [0.6, 1.15, 0.8];
-    if (cropAgeDays < 20) return initKc;
-    if (cropAgeDays < 65) return midKc;
-    return lateKc;
-  };
+  const calc = calculateIrrigationRequirement({
+    crop,
+    cropAgeDays,
+    soilType,
+    farmAcres,
+    et0MmPerDay: weatherData.et0MmPerDay,
+    drippersPerAcre,
+    emitterDischargeLph: dripDripperDischargeLph,
+    dataSource,
+  });
 
-  const soilRetentionFactor = soilType === "Black Cotton (Clayey)" ? 0.85 : soilType === "Red Loamy" ? 1.0 : 1.25;
-  const cropWaterRequirementMm = Number((weatherData.et0MmPerDay * getCropKc() * soilRetentionFactor).toFixed(1));
-  
-  // Total Liters needed per acre = mm * 4046.86 m2 / 1000 * 1000 = mm * 4046 Liters
-  const totalLitersNeededPerAcre = Math.round(cropWaterRequirementMm * 4046);
-  const totalFarmLiters = Math.round(totalLitersNeededPerAcre * farmAcres);
-
-  // Recommended Drip Run Duration in Minutes
-  const drippersPerAcre = 2400; // Typical spacing
-  const totalDischargePerHourLiters = drippersPerAcre * dripDripperDischargeLph;
-  const recommendedMinutes = Math.round((totalLitersNeededPerAcre / totalDischargePerHourLiters) * 60);
-
-  const waterSavedLiters = Math.round(totalFarmLiters * 0.42); // 42% water saved vs flood irrigation
-  const electricityUnitsSaved = (waterSavedLiters / 1000 * 0.75).toFixed(1);
+  const cropWaterRequirementMm = calc.etCMmPerDay;
+  const totalFarmLiters = calc.totalFarmLiters;
+  const recommendedMinutes = calc.recommendedMinutes;
+  const waterSavedLiters = calc.waterSavedLiters;
+  const electricityUnitsSaved = calc.electricityUnitsSavedKwh.toFixed(1);
 
   // Fetch live weather & FAO-56 ET0 using browser GPS when available
   useEffect(() => {
@@ -104,9 +93,10 @@ export default function SmartIrrigationPage() {
             solarRadiationMj: 18.5,
             et0MmPerDay: Math.max(2.0, Math.min(9.0, computedEt0)),
           });
+          setDataSource(typeof apiEt0 === "number" && apiEt0 > 0 ? "live_open_meteo" : "baseline_fallback");
         }
       } catch {
-        // Keep baseline ET0 parameters if offline
+        setDataSource("baseline_fallback");
       }
     }
 
@@ -177,15 +167,15 @@ export default function SmartIrrigationPage() {
           💧 AI Drip Irrigation & Evapotranspiration Ledger
         </h1>
         <p style={{ fontFamily: MRP, fontSize: 14, color: d.textMuted, margin: 0 }}>
-          Precision liter-by-liter watering schedule computed from live satellite evapotranspiration (ET₀), soil water retention, and crop age. Saves 42% water and pump electricity.
+          Precision watering schedule computed from FAO-56 evapotranspiration (ET₀), soil-specific application efficiency, and your actual emitter spacing/discharge.
         </p>
       </div>
 
       {/* Live Atmospheric Telemetry */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 20 }}>
         {[
-          { label: "Reference ET (ET₀)", val: `${weatherData.et0MmPerDay} mm/day`, desc: "Live FAO Penman-Monteith", icon: Sun, col: "#c4501a" },
-          { label: "Crop Water Need (ET_c)", val: `${cropWaterRequirementMm} mm/day`, desc: `Kc: ${getCropKc()} (${cropAgeDays} days old)`, icon: Droplets, col: "#436464" },
+          { label: "Reference ET (ET₀)", val: `${weatherData.et0MmPerDay} mm/day`, desc: dataSource === "live_open_meteo" ? "Live Open-Meteo FAO-56" : "Offline baseline fallback", icon: Sun, col: "#c4501a" },
+          { label: "Crop Water Need (ET_c)", val: `${cropWaterRequirementMm} mm/day`, desc: `Kc: ${calc.cropKc} · ${calc.stageLabel}`, icon: Droplets, col: "#436464" },
           { label: "Ambient Temp", val: `${weatherData.temp}°C`, desc: `Humidity: ${weatherData.humidity}%`, icon: Sun, col: "#8b5e3c" },
           { label: "Wind Velocity", val: `${weatherData.windSpeed} km/h`, desc: "Calm surface drift", icon: Wind, col: "#456348" },
         ].map((kpi, idx) => (
@@ -245,6 +235,17 @@ export default function SmartIrrigationPage() {
                 <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 14, color: "#436464" }}>{farmAcres} Acres</span>
               </div>
               <input type="range" min={0.5} max={10} step={0.5} value={farmAcres} onChange={e => setFarmAcres(+e.target.value)} style={{ width: "100%", accentColor: "#436464" }} />
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <div>
+                <label style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted }}>Emitters / Acre</label>
+                <input type="number" min={100} max={20000} step={100} value={drippersPerAcre} onChange={e => setDrippersPerAcre(Number(e.target.value) || 100)} style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgMuted, color: d.text, fontFamily: MRP, fontSize: 13, marginTop: 4, boxSizing: "border-box" }} />
+              </div>
+              <div>
+                <label style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted }}>Emitter Flow (L/h)</label>
+                <input type="number" min={0.5} max={32} step={0.5} value={dripDripperDischargeLph} onChange={e => setDripDripperDischargeLph(Number(e.target.value) || 0.5)} style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgMuted, color: d.text, fontFamily: MRP, fontSize: 13, marginTop: 4, boxSizing: "border-box" }} />
+              </div>
             </div>
           </div>
         </div>
@@ -340,12 +341,15 @@ export default function SmartIrrigationPage() {
                   <strong>{totalFarmLiters.toLocaleString("en-IN")} Liters</strong>
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, fontFamily: MRP, marginBottom: 4 }}>
-                  <span>Water Saved vs Flood Irrigation:</span>
+                  <span>Water Saved vs Flood ({calc.waterSavingsPct}%):</span>
                   <strong style={{ color: "#456348" }}>+{waterSavedLiters.toLocaleString("en-IN")} Liters</strong>
                 </div>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, fontFamily: MRP }}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, fontFamily: MRP, marginBottom: 6 }}>
                   <span>Pump Electricity Saved:</span>
                   <strong style={{ color: "#c4501a" }}>{electricityUnitsSaved} kWh Units</strong>
+                </div>
+                <div style={{ borderTop: `1px solid ${d.border}`, paddingTop: 6, fontSize: 11.5, fontFamily: MRP, color: d.textMuted }}>
+                  Uncertainty range: <strong>{calc.uncertaintyRangeLiters[0].toLocaleString("en-IN")} – {calc.uncertaintyRangeLiters[1].toLocaleString("en-IN")} L</strong> · {calc.methodology}
                 </div>
               </div>
             </div>

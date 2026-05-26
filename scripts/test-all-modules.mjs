@@ -57,35 +57,38 @@ runTest("Outbreak within 35km radius filter works correctly", () => {
 });
 
 // ─────────────────────────────────────────────────────────────
-// 2. FAO-56 EVAPOTRANSPIRATION & DRIP LEDGER TEST
+// 2. FAO-56 EVAPOTRANSPIRATION & DRIP LEDGER TEST (REAL ENGINE)
 // ─────────────────────────────────────────────────────────────
 console.log("\n▶ MODULE 2: Smart Irrigation (FAO-56 Penman-Monteith) Ledger");
 
-function computeIrrigationSchedule(cropAgeDays, soilType, farmAcres, et0) {
-  const getCropKc = () => {
-    if (cropAgeDays < 20) return 0.6;
-    if (cropAgeDays < 60) return 1.15;
-    return 0.8;
-  };
-  const soilRetentionFactor = soilType === "Clayey" ? 0.85 : soilType === "Loamy" ? 1.0 : 1.25;
-  const cropWaterRequirementMm = Number((et0 * getCropKc() * soilRetentionFactor).toFixed(1));
-  const totalLitersNeededPerAcre = Math.round(cropWaterRequirementMm * 4046);
-  const totalFarmLiters = Math.round(totalLitersNeededPerAcre * farmAcres);
-  const drippersPerAcre = 2400;
-  const dripDripperDischargeLph = 4;
-  const totalDischargePerHourLiters = drippersPerAcre * dripDripperDischargeLph;
-  const recommendedMinutes = Math.round((totalLitersNeededPerAcre / totalDischargePerHourLiters) * 60);
-  const waterSavedLiters = Math.round(totalFarmLiters * 0.42);
+import { calculateIrrigationRequirement, calculatePmfbyEstimate } from "../lib/agri-calculations.ts";
 
-  return { cropWaterRequirementMm, totalFarmLiters, recommendedMinutes, waterSavedLiters };
-}
-
-runTest("Computes positive irrigation requirement for flowering crop in clayey soil", () => {
-  const result = computeIrrigationSchedule(45, "Clayey", 2.5, 4.8);
-  assert.ok(result.cropWaterRequirementMm > 0, "ET_c must be positive");
-  assert.ok(result.totalFarmLiters > 10000, "Should compute realistic water volume");
-  assert.ok(result.recommendedMinutes >= 15 && result.recommendedMinutes <= 120, "Drip duration within bounds");
-  assert.ok(result.waterSavedLiters > 0, "Water savings must be calculated");
+runTest("Uses crop-specific FAO-56 Kc, user emitter config, soil-efficiency savings (not fixed 42%), and uncertainty bounds", () => {
+  const clayeyLive = calculateIrrigationRequirement({
+    crop: "Tomato",
+    cropAgeDays: 45,
+    soilType: "Black Cotton (Clayey)",
+    farmAcres: 2.5,
+    et0MmPerDay: 4.8,
+    drippersPerAcre: 2400,
+    emitterDischargeLph: 4,
+    dataSource: "live_open_meteo",
+  });
+  const sandyFallback = calculateIrrigationRequirement({
+    crop: "Onion",
+    cropAgeDays: 45,
+    soilType: "Sandy Loam",
+    farmAcres: 2.5,
+    et0MmPerDay: 4.8,
+    drippersPerAcre: 1800,
+    emitterDischargeLph: 2,
+    dataSource: "baseline_fallback",
+  });
+  assert.ok(clayeyLive.etCMmPerDay > 0, "ET_c must be positive");
+  assert.ok(clayeyLive.waterSavingsPct !== sandyFallback.waterSavingsPct, "Water savings must vary by soil efficiency");
+  assert.ok(clayeyLive.uncertaintyRangeLiters[0] < clayeyLive.totalFarmLiters && clayeyLive.uncertaintyRangeLiters[1] > clayeyLive.totalFarmLiters);
+  assert.ok(sandyFallback.warnings.some(w => w.toLowerCase().includes("fallback")), "Fallback must emit warning");
+  assert.ok(sandyFallback.recommendedMinutes > clayeyLive.recommendedMinutes, "Lower emitter flow must extend duration");
 });
 
 // ─────────────────────────────────────────────────────────────
@@ -169,17 +172,32 @@ runTest("Glut predictor recommends 3 distinct escape channels", () => {
 });
 
 // ─────────────────────────────────────────────────────────────
-// 6. PMFBY CROP LOSS INSURANCE CLAIM TEST
+// 6. PMFBY CROP LOSS INSURANCE CLAIM TEST (REAL ENGINE)
 // ─────────────────────────────────────────────────────────────
 console.log("\n▶ MODULE 6: PMFBY Crop Loss Crisis Claim Estimator");
 
-function computeInsuranceLoss(affectedAcres, sumInsuredPerAcre, damagePercent) {
-  return Math.round((affectedAcres * sumInsuredPerAcre) * (damagePercent / 100));
-}
+runTest("Applies PMFBY stage cap, indemnity factor, uncertainty range, and disclaimer", () => {
+  const standing = calculatePmfbyEstimate({
+    affectedAcres: 2.0,
+    sumInsuredPerAcre: 45000,
+    damagePercent: 70,
+    stage: "standing_crop",
+    indemnityLevel: 80,
+  });
+  assert.equal(standing.effectiveLossPercent, 70);
+  assert.equal(standing.indicativePayoutINR, 50400); // 90000 * 0.70 * 0.80
+  assert.ok(standing.uncertaintyRangeINR[0] < standing.indicativePayoutINR);
+  assert.ok(standing.disclaimer.toLowerCase().includes("cce"));
 
-runTest("Accurately calculates compensation for 70% hailstorm loss on 2 acres", () => {
-  const compensation = computeInsuranceLoss(2.0, 45000, 70);
-  assert.equal(compensation, 63000); // (2 * 45000) * 0.70 = 90000 * 0.70 = 63000
+  const prevented = calculatePmfbyEstimate({
+    affectedAcres: 2.0,
+    sumInsuredPerAcre: 45000,
+    damagePercent: 80,
+    stage: "prevented_sowing",
+    indemnityLevel: 80,
+  });
+  assert.equal(prevented.effectiveLossPercent, 25, "Prevented sowing must cap at 25%");
+  assert.ok(prevented.warnings.length > 0, "Must warn when damage exceeds stage cap");
 });
 
 // ─────────────────────────────────────────────────────────────
