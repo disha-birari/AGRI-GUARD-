@@ -11,6 +11,7 @@ import {
 import { useTheme } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
 import { BUYER_PROFILES, TRADE_STAGES } from "@/lib/trade-engine";
+import { getNextHoursSlice } from "@/lib/weather-window";
 
 const CAPABILITIES = [
   {
@@ -105,15 +106,16 @@ export default function Landing() {
 
       try {
         const wRes = await fetch(
-          "https://api.open-meteo.com/v1/forecast?latitude=19.9975&longitude=73.7898&hourly=precipitation_probability,wind_speed_10m&daily=et0_fao_evapotranspiration&forecast_days=1&timezone=auto"
+          "https://api.open-meteo.com/v1/forecast?latitude=19.9975&longitude=73.7898&current=temperature_2m,wind_speed_10m&hourly=precipitation_probability,wind_speed_10m&daily=et0_fao_evapotranspiration&forecast_days=2&timezone=auto"
         );
         if (wRes.ok) {
           const wJson = await wRes.json();
-          const probs: number[] = wJson.hourly?.precipitation_probability?.slice(0, 6) || [];
-          const winds: number[] = wJson.hourly?.wind_speed_10m?.slice(0, 6) || [];
+          const window6h = getNextHoursSlice(wJson.hourly, wJson.current?.time, 6);
+          const probs: number[] = window6h.precipitationProbabilities;
+          const winds: number[] = window6h.windSpeeds;
           const maxRain = probs.length ? Math.max(...probs) : 0;
           const maxWind = winds.length ? Math.max(...winds) : 0;
-          sprayStatus = maxRain < 40 && maxWind < 18 ? `SPRAY WINDOW: CLEAR (${maxRain}% rain)` : `HOLD SPRAY (${maxRain}% rain)`;
+          sprayStatus = maxRain < 35 && maxWind < 15 ? `SPRAY WINDOW: CLEAR (${maxRain}% rain)` : `HOLD SPRAY (${maxRain}% rain)`;
           sprayLive = true;
           const apiEt0 = wJson.daily?.et0_fao_evapotranspiration?.[0];
           if (typeof apiEt0 === "number" && apiEt0 > 0) {

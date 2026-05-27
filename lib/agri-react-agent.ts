@@ -1,4 +1,5 @@
 import type { NLPAnalysisResult } from "./nlp-engine";
+import { getNextHoursSlice } from "./weather-window";
 
 export interface ReActToolResult {
   tool: "checkSprayWindow" | "getBestMandi" | "scheduleReminder";
@@ -37,16 +38,17 @@ export async function runAgriReActTools(
   if (nlp.intent === "WEATHER_AND_SPRAY_SAFETY" || nlp.intent === "DIAGNOSIS_AND_TREATMENT") {
     try {
       const res = await fetch(
-        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=precipitation_probability,wind_speed_10m&forecast_days=1&timezone=auto`,
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,wind_speed_10m&hourly=precipitation_probability,wind_speed_10m&forecast_days=2&timezone=auto`,
         { signal: AbortSignal.timeout(4500) }
       );
       if (res.ok) {
         const json = await res.json();
-        const probs: number[] = json.hourly?.precipitation_probability?.slice(0, 6) || [];
-        const winds: number[] = json.hourly?.wind_speed_10m?.slice(0, 6) || [];
+        const window6h = getNextHoursSlice(json.hourly, json.current?.time, 6);
+        const probs: number[] = window6h.precipitationProbabilities;
+        const winds: number[] = window6h.windSpeeds;
         const maxRain = probs.length ? Math.max(...probs) : 0;
         const maxWind = winds.length ? Math.max(...winds) : 0;
-        const safe = maxRain < 40 && maxWind < 18;
+        const safe = maxRain < 35 && maxWind < 15;
         const summary = safe
           ? `Spray Window CLEAR (next 6h max rain ${maxRain}%, wind ${maxWind} km/h).`
           : `HOLD SPRAY (next 6h rain probability ${maxRain}%, wind ${maxWind} km/h).`;

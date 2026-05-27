@@ -265,9 +265,11 @@ runTest("Safety gate blocks chemical advice unless crop, diagnosis, location, la
 });
 
 // ─────────────────────────────────────────────────────────────
-// 9. WEATHER 6-HOUR SPRAY WINDOW DECISION LOGIC TEST
+// 9. WEATHER SPRAY WINDOW DECISION ENGINE TEST
 // ─────────────────────────────────────────────────────────────
 console.log("\n▶ MODULE 9: Weather Spray Window Decision Engine");
+
+import { getNextHoursSlice } from "../lib/weather-window.ts";
 
 function evaluateSpraySafety(next6HoursRainProbs, windSpeed, temp) {
   const maxRain = Math.max(...next6HoursRainProbs);
@@ -276,6 +278,31 @@ function evaluateSpraySafety(next6HoursRainProbs, windSpeed, temp) {
   const decision = isSafe ? "SPRAY NOW — SAFE WINDOW" : "DON'T SPRAY TODAY!";
   return { isSafe, rainNext6Hrs, maxRain, decision };
 }
+
+runTest("getNextHoursSlice starts at current local hour (not midnight) and crosses midnight cleanly", () => {
+  const times = [];
+  const probs = [];
+  const winds = [];
+  const temps = [];
+  for (let d = 27; d <= 28; d++) {
+    for (let h = 0; h < 24; h++) {
+      times.push(`2026-12-${d}T${String(h).padStart(2, "0")}:00`);
+      probs.push(d === 27 && h === 17 ? 75 : d === 28 && h === 2 ? 60 : 5);
+      winds.push(d === 27 && h === 17 ? 16 : 8);
+      temps.push(25 + (h % 6));
+    }
+  }
+  const afternoon = getNextHoursSlice({ time: times, precipitation_probability: probs, wind_speed_10m: winds, temperature_2m: temps }, "2026-12-27T14:30", 6);
+  assert.equal(afternoon.startIndex, 14);
+  assert.equal(afternoon.times[0], "2026-12-27T14:00");
+  assert.equal(Math.max(...afternoon.precipitationProbabilities), 75, "Must catch rain arriving at 17:00");
+  assert.equal(Math.max(...afternoon.windSpeeds), 16);
+
+  const lateNight = getNextHoursSlice({ time: times, precipitation_probability: probs, wind_speed_10m: winds, temperature_2m: temps }, "2026-12-27T22:15", 6);
+  assert.equal(lateNight.times.length, 6);
+  assert.equal(lateNight.times[5], "2026-12-28T03:00");
+  assert.equal(Math.max(...lateNight.precipitationProbabilities), 60, "Must catch rain crossing midnight at 02:00");
+});
 
 runTest("Blocks spray when rain probability in next 6h is 60%", () => {
   const decision = evaluateSpraySafety([10, 20, 60, 40, 20, 10], 8, 28);
