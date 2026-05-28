@@ -35,27 +35,61 @@ export function recordChemicalSpray(
   return record;
 }
 
+export function evaluatePhiRecords(
+  records: PhiSprayRecord[],
+  nowMs: number = Date.now()
+): {
+  latest: PhiSprayRecord | null;
+  daysRemaining: number;
+  isSafeToHarvest: boolean;
+  activeRecords: PhiSprayRecord[];
+} {
+  if (!records || records.length === 0) {
+    return { latest: null, daysRemaining: 0, isSafeToHarvest: true, activeRecords: [] };
+  }
+
+  let binding: PhiSprayRecord | null = null;
+  let maxSafeTs = -Infinity;
+  const activeRecords: PhiSprayRecord[] = [];
+
+  for (const rec of records) {
+    const safeTs = new Date(rec.safeHarvestAt).getTime();
+    if (!Number.isFinite(safeTs)) continue;
+    if (safeTs > nowMs) activeRecords.push(rec);
+    if (safeTs > maxSafeTs) {
+      maxSafeTs = safeTs;
+      binding = rec;
+    }
+  }
+
+  if (!binding) {
+    return { latest: null, daysRemaining: 0, isSafeToHarvest: true, activeRecords: [] };
+  }
+
+  const diffMs = maxSafeTs - nowMs;
+  const daysRemaining = Math.max(0, Math.ceil(diffMs / 86400000));
+  return {
+    latest: binding,
+    daysRemaining,
+    isSafeToHarvest: daysRemaining === 0,
+    activeRecords,
+  };
+}
+
 export function getLatestPhiStatus(userId?: string | null): {
   latest: PhiSprayRecord | null;
   daysRemaining: number;
   isSafeToHarvest: boolean;
+  activeRecords: PhiSprayRecord[];
 } {
   if (typeof window === "undefined") {
-    return { latest: null, daysRemaining: 0, isSafeToHarvest: true };
+    return { latest: null, daysRemaining: 0, isSafeToHarvest: true, activeRecords: [] };
   }
   try {
     const raw = window.localStorage.getItem(key(userId));
     const list: PhiSprayRecord[] = raw ? JSON.parse(raw) : [];
-    const latest = list[0] || null;
-    if (!latest) return { latest: null, daysRemaining: 0, isSafeToHarvest: true };
-    const diffMs = new Date(latest.safeHarvestAt).getTime() - Date.now();
-    const daysRemaining = Math.max(0, Math.ceil(diffMs / 86400000));
-    return {
-      latest,
-      daysRemaining,
-      isSafeToHarvest: daysRemaining === 0,
-    };
+    return evaluatePhiRecords(list, Date.now());
   } catch {
-    return { latest: null, daysRemaining: 0, isSafeToHarvest: true };
+    return { latest: null, daysRemaining: 0, isSafeToHarvest: true, activeRecords: [] };
   }
 }

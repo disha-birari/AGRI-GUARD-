@@ -576,7 +576,7 @@ runTest("buildPdfBytes produces valid %PDF-1.4 binary with %%EOF trailer", () =>
 console.log("\n▶ MODULE 19: District Geo Resolver & PHI Safety Tracker");
 
 import { resolveUserCoords } from "../lib/geo.ts";
-import { recordChemicalSpray } from "../lib/phi-tracker.ts";
+import { recordChemicalSpray, evaluatePhiRecords } from "../lib/phi-tracker.ts";
 
 runTest("resolveUserCoords resolves user district/state accurately without Nashik lock-in", () => {
   const punjab = resolveUserCoords("Amritsar", "Punjab");
@@ -586,6 +586,28 @@ runTest("resolveUserCoords resolves user district/state accurately without Nashi
   const rec = recordChemicalSpray("test-u", "Mancozeb", 7);
   assert.equal(rec.phiDays, 7);
   assert.ok(new Date(rec.safeHarvestAt).getTime() > new Date(rec.sprayedAt).getTime());
+});
+
+runTest("evaluatePhiRecords enforces longest active PHI waiting period even when a shorter spray is newer", () => {
+  const day = 86400000;
+  const now = Date.now();
+  const olderLongPhi = {
+    chemical: "Fungicide-A",
+    phiDays: 14,
+    sprayedAt: new Date(now - 5 * day).toISOString(),
+    safeHarvestAt: new Date(now + 9 * day).toISOString(),
+  };
+  const newerShortPhi = {
+    chemical: "BioSpray-B",
+    phiDays: 2,
+    sprayedAt: new Date(now - 1 * day).toISOString(),
+    safeHarvestAt: new Date(now + 1 * day).toISOString(),
+  };
+  const res = evaluatePhiRecords([newerShortPhi, olderLongPhi], now);
+  assert.equal(res.isSafeToHarvest, false);
+  assert.equal(res.latest.chemical, "Fungicide-A", "Longer active PHI must govern harvest safety");
+  assert.equal(res.daysRemaining, 9);
+  assert.equal(res.activeRecords.length, 2);
 });
 
 // ─────────────────────────────────────────────────────────────
