@@ -524,7 +524,7 @@ runTest("Local 256-dim trigram embeddings give higher similarity to related crop
   assert.ok(cosineSimilarity(vQuery, vRelated) > cosineSimilarity(vQuery, vUnrelated));
 });
 
-runTest("SemanticAICache serves exact & paraphrased queries in same language", () => {
+runTest("SemanticAICache serves exact & same-crop paraphrases and NEVER crosses crops", () => {
   const cache = new SemanticAICache();
   cache.set("tomato late blight spray dosage", "English", { response: "Use Mancozeb 2.5g/L" });
   const exact = cache.get("tomato late blight spray dosage", "English");
@@ -533,6 +533,10 @@ runTest("SemanticAICache serves exact & paraphrased queries in same language", (
   const paraphrased = cache.get("spray dosage for tomato late blight", "English");
   assert.equal(paraphrased.hit, true);
   assert.equal(paraphrased.matchType, "semantic");
+  const wrongCrop = cache.get("onion late blight spray dosage", "English");
+  assert.equal(wrongCrop.hit, false, "Must NEVER return Tomato answer for Onion query");
+  const noCrop = cache.get("late blight spray dosage", "English");
+  assert.equal(noCrop.hit, false, "Must not return crop-specific answer when crop is missing");
   const otherLang = cache.get("tomato late blight spray dosage", "Marathi");
   assert.equal(otherLang.hit, false);
 });

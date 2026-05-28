@@ -1,14 +1,52 @@
 /**
- * RAG-lite Semantic Query Cache
- * Serves exact and paraphrased agronomy queries (Jaccard >= 0.35) in <50ms without LLM calls.
+ * Crop-Aware RAG-lite Semantic Query Cache
+ * Serves exact matches and high-overlap same-crop paraphrases (Jaccard >= 0.80)
+ * in <50ms without LLM calls. Never serves a cached answer across different crops.
  */
 
 export interface CachedAIEntry {
   normalizedQuery: string;
   language: string;
   tokens: Set<string>;
+  crops: Set<string>;
   payload: Record<string, unknown>;
   createdAt: number;
+}
+
+const CROP_ALIASES: Record<string, string[]> = {
+  tomato: ["tomato", "tomatoes", "टोमॅटो", "टमाटर", "தக்காளி", "టమాటా"],
+  onion: ["onion", "onions", "kanda", "कांदा", "प्याज", "வெங்காயம்"],
+  wheat: ["wheat", "gahu", "गहू", "गेहूं", "गव्हावरील"],
+  rice: ["rice", "paddy", "bhat", "dhan", "भात", "धान"],
+  chilli: ["chilli", "chili", "mirchi", "मिरची", "मिर्च"],
+  potato: ["potato", "batata", "aalu", "बटाटा", "आलू"],
+  cotton: ["cotton", "kapus", "कापूस", "कपास"],
+  soybean: ["soybean", "soya", "सोयाबीन"],
+  grapes: ["grape", "grapes", "द्राक्ष", "अंगूर"],
+  sugarcane: ["sugarcane", "cane", "ऊस", "गन्ना"],
+  maize: ["maize", "corn", "मका", "मक्का"],
+  garlic: ["garlic", "lasun", "लसूण", "लहसुन"],
+  mango: ["mango", "आंबा", "आम"],
+  banana: ["banana", "केळी", "केला"],
+};
+
+function extractCrops(text: string): Set<string> {
+  const lower = text.toLowerCase();
+  const found = new Set<string>();
+  for (const [canonical, aliases] of Object.entries(CROP_ALIASES)) {
+    if (aliases.some(a => lower.includes(a))) {
+      found.add(canonical);
+    }
+  }
+  return found;
+}
+
+function sameCropSet(a: Set<string>, b: Set<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const c of a) {
+    if (!b.has(c)) return false;
+  }
+  return true;
 }
 
 function tokenizeForCache(text: string): Set<string> {
@@ -40,12 +78,17 @@ export class SemanticAICache {
     this.ttlMs = ttlMs;
   }
 
-  get(query: string, language: string, minJaccard = 0.35): { hit: boolean; payload?: Record<string, unknown>; matchType?: "exact" | "semantic" } {
+  get(
+    query: string,
+    language: string,
+    minJaccard = 0.8
+  ): { hit: boolean; payload?: Record<string, unknown>; matchType?: "exact" | "semantic" } {
     const now = Date.now();
     this.entries = this.entries.filter(e => now - e.createdAt < this.ttlMs);
 
     const norm = query.toLowerCase().replace(/\s+/g, " ").trim();
     const qTokens = tokenizeForCache(norm);
+    const qCrops = extractCrops(norm);
 
     // 1. Exact normalized match
     const exact = this.entries.find(e => e.language === language && e.normalizedQuery === norm);
@@ -53,11 +96,12 @@ export class SemanticAICache {
       return { hit: true, payload: exact.payload, matchType: "exact" };
     }
 
-    // 2. Semantic Jaccard match
+    // 2. Strict crop-matched semantic Jaccard match (high threshold >= 0.80)
     let bestScore = 0;
     let bestEntry: CachedAIEntry | null = null;
     for (const e of this.entries) {
       if (e.language !== language) continue;
+      if (!sameCropSet(qCrops, e.crops)) continue;
       const score = jaccard(qTokens, e.tokens);
       if (score >= minJaccard && score > bestScore) {
         bestScore = score;
@@ -78,6 +122,7 @@ export class SemanticAICache {
       normalizedQuery: norm,
       language,
       tokens: tokenizeForCache(norm),
+      crops: extractCrops(norm),
       payload,
       createdAt: Date.now(),
     });
