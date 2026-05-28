@@ -417,6 +417,21 @@ runTest("Foliar ML analyzePixels distinguishes healthy green leaf vs non-leaf pi
   assert.equal(wallResult.isLeafLike, false);
 });
 
+runTest("Foliar ML does NOT invent Late Blight or 88-97% confidence from dark pixels", () => {
+  // 2 green pixels + 2 dark brown pixels (50% necrotic share)
+  const mixed = [
+    35, 165, 45, 255,
+    40, 170, 50, 255,
+    75, 48, 25, 255,
+    70, 42, 20, 255,
+  ];
+  const res = foliarMLClassifier.analyzePixels(mixed, 2, 2, "Tomato");
+  assert.equal(res.isDiagnostic, false);
+  assert.equal(res.confidenceScore, 0);
+  assert.equal(res.requiresExpertReview, true);
+  assert.ok(!res.predictedCondition.toLowerCase().includes("late blight"), "Must not guess Late Blight from dark pixels");
+});
+
 // ─────────────────────────────────────────────────────────────
 // 14. AGRI OCR PESTICIDE & SOIL HEALTH CARD PARSER TEST
 // ─────────────────────────────────────────────────────────────
