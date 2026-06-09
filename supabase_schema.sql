@@ -618,3 +618,10 @@ drop trigger if exists trg_audit_trade_settlements on public.trade_settlements;
 create trigger trg_audit_trade_settlements
   after insert or update or delete on public.trade_settlements
   for each row execute function public.log_trade_audit_event();
+
+-- ============================================================
+-- 18. MODULE A — IDENTITY, MULTI-ROLE & VERIFICATION
+-- ============================================================
+-- See versioned migration: supabase/migrations/20261227000200_identity_and_verification.sql
+-- Adds: user_roles, business_profiles, agronomist_profiles,
+--       verification_documents, and private 'verification-docs' storage bucket with RLS.
