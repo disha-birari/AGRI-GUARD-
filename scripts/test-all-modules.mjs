@@ -445,6 +445,20 @@ runTest("OCR engine parses Mancozeb chemical container label & dosage", () => {
   assert.equal(parsed.activeIngredient, "Mancozeb");
   assert.ok(parsed.recommendedDosagePerLiter.includes("2.0"));
   assert.equal(parsed.preHarvestIntervalDays, 7);
+  assert.equal(parsed.fieldSources?.dosagePerLiter, "reference_table");
+  assert.equal(parsed.fieldSources?.preHarvestIntervalDays, "reference_table");
+});
+
+runTest("OCR engine preserves the label's OWN dose and PHI instead of overwriting with built-in table", () => {
+  const labelText = "Custom Mancozeb 75% WP Dose: 1.5 g/L (400 g/acre) PHI: 14 days";
+  const parsed = agriOCREngine.parsePesticideLabel(labelText);
+  assert.equal(parsed.activeIngredient, "Mancozeb");
+  assert.equal(parsed.recommendedDosagePerLiter, "1.5 g/L");
+  assert.equal(parsed.recommendedDosagePerAcre, "400 g/acre");
+  assert.equal(parsed.preHarvestIntervalDays, 14);
+  assert.equal(parsed.fieldSources?.dosagePerLiter, "label");
+  assert.equal(parsed.fieldSources?.dosagePerAcre, "label");
+  assert.equal(parsed.fieldSources?.preHarvestIntervalDays, "label");
 });
 
 runTest("OCR engine parses Soil Health Card NPK metrics from text and generates dynamic corrections", () => {
