@@ -728,6 +728,20 @@ runTest("Computes verification badges, expiry reminders, profile completion, and
   assert.ok(comp.percent > 40 && comp.percent < 100);
 });
 
+import { computeCropGrowthStage, getSchemeInsuranceReminders } from "../lib/farmer-workspace.ts";
+
+runTest("computeCropGrowthStage maps crop progress accurately across growth stages", () => {
+  const day = 86400000;
+  const sow = new Date("2026-11-01T00:00:00Z").toISOString().slice(0, 10);
+  const harv = new Date("2027-01-30T00:00:00Z").toISOString().slice(0, 10);
+  const sowMs = new Date(sow).getTime();
+  assert.equal(computeCropGrowthStage(sow, harv, sowMs + 5 * day).stage, "Germination");
+  assert.equal(computeCropGrowthStage(sow, harv, sowMs + 25 * day).stage, "Vegetative");
+  assert.equal(computeCropGrowthStage(sow, harv, sowMs + 55 * day).stage, "Flowering / Fruit Set");
+  assert.equal(computeCropGrowthStage(sow, harv, sowMs + 85 * day).stage, "Maturity / Harvest Ready");
+  assert.ok(getSchemeInsuranceReminders().length >= 2);
+});
+
 // ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
