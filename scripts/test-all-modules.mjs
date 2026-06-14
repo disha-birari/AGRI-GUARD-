@@ -743,6 +743,51 @@ runTest("computeCropGrowthStage maps crop progress accurately across growth stag
 });
 
 // ─────────────────────────────────────────────────────────────
+// 22. MODULE C — B2B MARKETPLACE, MULTI-FARMER RFQ & PRIVACY
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 22: Module C B2B Marketplace & Multi-Farmer RFQs");
+
+import {
+  maskPhoneNumber,
+  filterListings,
+  compareQuotations,
+  canAcceptQuotationQuantity,
+} from "../lib/marketplace-c.ts";
+
+runTest("Masks seller phone numbers and filters produce listings accurately", () => {
+  assert.equal(maskPhoneNumber("+91 98765 43210"), "91•••••••210");
+  const sample = [
+    {
+      id: "l1", sellerId: "s1", sellerName: "Farmer A", sellerVerified: true,
+      crop: "Tomato", variety: "Abhinav", quantity: 2000, unit: "kg", moq: 200,
+      harvestDate: "2026-12-30", pricingMode: "fixed", expectedPricePerUnit: 26,
+      qualityGrade: "Grade A", packaging: "crates", locationLabel: "Nashik",
+      deliveryOptions: ["farm_gate_pickup"], images: [], status: "active", createdAt: "",
+    },
+    {
+      id: "l2", sellerId: "s2", sellerName: "Farmer B", sellerVerified: false,
+      crop: "Onion", variety: "N-53", quantity: 500, unit: "kg", moq: 100,
+      harvestDate: "2026-12-30", pricingMode: "request_offers",
+      qualityGrade: "Grade B", packaging: "bags", locationLabel: "Pune",
+      deliveryOptions: ["buyer_pickup"], images: [], status: "active", createdAt: "",
+    },
+  ];
+  const filtered = filterListings(sample, { query: "nashik", verifiedOnly: true, maxPrice: 30 });
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].id, "l1");
+});
+
+runTest("Ranks multi-farmer quotations by lowest price/best grade and prevents over-fulfilled RFQ acceptance", () => {
+  const ranked = compareQuotations([
+    { id: "q1", rfqId: "r1", sellerId: "s1", sellerName: "A", offeredQuantityKg: 4000, pricePerKg: 26, qualityGrade: "Grade A", deliveryTerms: "pickup", status: "submitted", createdAt: "" },
+    { id: "q2", rfqId: "r1", sellerId: "s2", sellerName: "B", offeredQuantityKg: 6000, pricePerKg: 23, qualityGrade: "Grade A", deliveryTerms: "pickup", status: "submitted", createdAt: "" },
+  ]);
+  assert.equal(ranked[0].id, "q2");
+  assert.equal(canAcceptQuotationQuantity(10000, 10000, 2000).allowed, false);
+  assert.equal(canAcceptQuotationQuantity(10000, 4000, 6000).remainingKg, 6000);
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");
