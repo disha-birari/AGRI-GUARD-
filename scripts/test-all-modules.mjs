@@ -838,6 +838,46 @@ runTest("Filters agri-input products by crop, brand, category, serviceable PIN c
 });
 
 // ─────────────────────────────────────────────────────────────
+// 24. MODULE E — CROP DOCTOR DECISION-SUPPORT ENGINE
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 24: Module E Crop Doctor Decision-Support");
+
+import { buildDecisionSupportPlan } from "../lib/crop-doctor.ts";
+
+runTest("Withholds chemical options on low confidence or unverified label/jurisdiction and escalates", () => {
+  const low = buildDecisionSupportPlan({
+    crop: "Tomato",
+    plantPart: "leaf",
+    symptoms: "Dark spots on lower leaves",
+    locationLabel: "Nashik, Maharashtra",
+    confidence: 0.45,
+    possibleIssue: "Unverified dark lesion",
+    jurisdictionVerified: true,
+    productLabelVerified: true,
+  });
+  assert.equal(low.chemicalOptionsAllowed, false);
+  assert.equal(low.needsMorePhotos, true);
+  assert.equal(low.escalateToExpert, true);
+  assert.ok(low.nonChemicalSteps.length >= 2);
+  assert.ok(low.differentialCauses.length >= 2);
+
+  const verified = buildDecisionSupportPlan({
+    crop: "Tomato",
+    plantPart: "leaf",
+    symptoms: "Water-soaked lesions",
+    locationLabel: "Nashik, Maharashtra",
+    confidence: 0.85,
+    possibleIssue: "Late Blight (expert-confirmed)",
+    jurisdictionVerified: true,
+    productLabelVerified: true,
+  });
+  assert.equal(verified.chemicalOptionsAllowed, true);
+  assert.equal(verified.escalateToExpert, false);
+  assert.ok(verified.ppeWarnings.length >= 1);
+  assert.ok(verified.advisorySources.length >= 1);
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");
