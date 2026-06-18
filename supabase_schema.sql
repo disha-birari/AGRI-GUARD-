@@ -633,3 +633,5 @@ create trigger trg_audit_trade_settlements
 -- Adds: seller_stores, products (FTS GIN), product_variants, inventory, carts, cart_items, purchase_orders, returns.
 -- See versioned migration: supabase/migrations/20261227000600_crop_doctor_module_e.sql
 -- Adds: diagnosis_cases, diagnosis_images, diagnosis_results, expert_reviews.
+-- See versioned migration: supabase/migrations/20261227000700_expert_consultation_module_f.sql
+-- Adds: expert_profiles, consultation_cases, case_messages, case_attachments (case-level RLS + Realtime).
