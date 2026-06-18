@@ -635,5 +635,7 @@ create trigger trg_audit_trade_settlements
 -- Adds: diagnosis_cases, diagnosis_images, diagnosis_results, expert_reviews.
 -- See versioned migration: supabase/migrations/20261227000700_expert_consultation_module_f.sql
 -- Adds: expert_profiles, consultation_cases, case_messages, case_attachments (case-level RLS + Realtime).
+-- See versioned migration: supabase/migrations/20261227000800_irrigation_soil_fertilizer_module_i.sql
+-- Adds: soil_tests, crop_stages, fertilizer_plans, and extended irrigation_logs.
 -- See versioned migration: supabase/migrations/20261227000800_mandi_intelligence_module_g.sql
 -- Adds: mandis, market_prices, price_history, favorite_markets.
