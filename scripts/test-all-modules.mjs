@@ -917,6 +917,45 @@ runTest("Computes unresolved counts, average rating, and response time accuratel
 });
 
 // ─────────────────────────────────────────────────────────────
+// 26. MODULE G — MANDI NET REALISATION & FRESHNESS HONESTY
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 26: Module G Mandi Net Realisation & Freshness");
+
+import {
+  calculateNetRealisation,
+  isPriceDataFresh,
+  getBestLabelEligibility,
+  compareMandiVsDirectOffer,
+} from "../lib/mandi-realisation.ts";
+
+runTest("Calculates exact net realisation deducting transport, loading, commission, packaging, and other costs", () => {
+  const res = calculateNetRealisation({
+    quintals: 5,
+    modalPricePerQtl: 3000,
+    transportTotal: 600,
+    loadingPerQtl: 30,
+    commissionPercent: 2,
+    packagingPerQtl: 40,
+    otherCostsTotal: 100,
+  });
+  // Sale: 15000, Deductions: 600 + 150 + 300 + 200 + 100 = 1350, Net: 13650
+  assert.equal(res.saleValue, 15000);
+  assert.equal(res.deductions.totalDeductions, 1350);
+  assert.equal(res.netRealisation, 13650);
+  const cmp = compareMandiVsDirectOffer(res.netRealisation, 5, 2900);
+  assert.equal(cmp.betterChannel, "direct_buyer");
+  assert.equal(cmp.differenceINR, 850);
+});
+
+runTest("Refuses to label baseline or stale prices as 'Best Verified'", () => {
+  assert.equal(getBestLabelEligibility("reference_apmc_baseline", true).canLabelBest, false);
+  assert.equal(getBestLabelEligibility("live_agmarknet", false).canLabelBest, false);
+  assert.equal(getBestLabelEligibility("live_agmarknet", true).canLabelBest, true);
+  assert.equal(isPriceDataFresh(new Date(Date.now() - 10 * 86400000).toISOString(), 3), false);
+  assert.equal(isPriceDataFresh(new Date().toISOString(), 3), true);
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");

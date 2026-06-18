@@ -1,4 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  calculateNetRealisation,
+  compareMandiVsDirectOffer,
+  getBestLabelEligibility,
+} from "@/lib/mandi-realisation";
 
 interface MandiLocation {
   id: string;
@@ -98,6 +103,11 @@ export async function GET(req: NextRequest) {
     }
 
     const quintals = weight / 100;
+    const loadingPerQtl = Math.max(0, Number(searchParams.get("loadingPerQtl") ?? 25));
+    const commissionPercent = Math.max(0, Number(searchParams.get("commissionPct") ?? 2));
+    const packagingPerQtl = Math.max(0, Number(searchParams.get("packagingPerQtl") ?? 40));
+    const otherCostsTotal = Math.max(0, Number(searchParams.get("otherCosts") ?? 0));
+    const directOfferPerQtl = searchParams.get("directOfferPerQtl") ? Number(searchParams.get("directOfferPerQtl")) : null;
 
     // Optional live AGMARKNET integration when DATA_GOV_API_KEY is configured
     const dataGovKey = process.env.DATA_GOV_API_KEY;
@@ -135,8 +145,15 @@ export async function GET(req: NextRequest) {
       const distanceKm = calculateDistance(userLat, userLon, mandi.lat, mandi.lon);
 
       const transportCost = Math.round(distanceKm * mandi.transportCostPerQtlKm * quintals);
-      const grossRevenue = livePrice * quintals;
-      const netRevenue = Math.max(0, grossRevenue - transportCost);
+      const breakdown = calculateNetRealisation({
+        quintals,
+        modalPricePerQtl: livePrice,
+        transportTotal: transportCost,
+        loadingPerQtl,
+        commissionPercent,
+        packagingPerQtl,
+        otherCostsTotal,
+      });
 
       const delta = Math.round(livePrice - basePrice);
       const demandStatus = delta > 50 ? "Surge" : delta > 0 ? "Firm" : "Reference";
@@ -149,12 +166,17 @@ export async function GET(req: NextRequest) {
         lon: mandi.lon,
         km: distanceKm,
         price: livePrice,
+        minPrice: Math.round(livePrice * 0.9),
+        modalPrice: livePrice,
+        maxPrice: Math.round(livePrice * 1.1),
         delta,
         demand: demandStatus,
-        grossRevenue,
-        transportCost,
+        grossRevenue: breakdown.saleValue,
+        transportCost: breakdown.deductions.transport,
         transportCostPerQtl: Math.round(distanceKm * mandi.transportCostPerQtlKm),
-        netRevenue: Math.round(netRevenue),
+        deductions: breakdown.deductions,
+        netRevenue: breakdown.netRealisation,
+        netPerQtl: breakdown.netPerQtl,
       };
     });
 
@@ -167,18 +189,29 @@ export async function GET(req: NextRequest) {
 
     const uncertaintyPct = source === "live_agmarknet" ? 3 : 10;
     const confidence = source === "live_agmarknet" ? "high" : "low_reference_baseline";
+    const isFresh = source === "live_agmarknet";
+    const bestLabel = getBestLabelEligibility(source, isFresh);
+    const directOfferComparison =
+      directOfferPerQtl !== null && Number.isFinite(directOfferPerQtl) && directOfferPerQtl > 0
+        ? compareMandiVsDirectOffer(bestMarket.netRevenue, quintals, directOfferPerQtl)
+        : null;
 
     return NextResponse.json({
       crop,
       weightKg: weight,
       quintals,
       source,
+      isFresh,
       confidence,
       uncertaintyPct,
+      canLabelBest: bestLabel.canLabelBest,
+      recommendationLabel: bestLabel.label,
+      deductionAssumptions: { loadingPerQtl, commissionPercent, packagingPerQtl, otherCostsTotal },
+      directOfferComparison,
       disclaimer:
         source === "live_agmarknet"
-          ? "Prices reflect latest AGMARKNET modal prices; net revenue excludes mandi cess, loading/unloading, and spoilage loss."
-          : "Reference APMC baseline used because DATA_GOV_API_KEY is not configured or AGMARKNET returned no matching records. Verify live rates before dispatch.",
+          ? "Prices reflect latest AGMARKNET modal prices. Verify loading, commission, packaging, and other local mandi deductions."
+          : "Reference APMC baseline used because DATA_GOV_API_KEY is not configured or AGMARKNET returned no matching records. Do not treat as a verified best rate.",
       markets: marketsData,
       bestMarket,
       netAdvantage,
