@@ -1005,6 +1005,44 @@ runTest("Detects overlapping booking dates, computes totals, and checks service 
 });
 
 // ─────────────────────────────────────────────────────────────
+// 28. MODULE K — FPO AGGREGATION & PRO-RATA SETTLEMENT
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 28: Module K FPO Aggregation & Pro-Rata Payouts");
+
+import { aggregateApprovedKg, computeProRataSettlement } from "../lib/fpo-aggregation.ts";
+
+runTest("Aggregates 10 farmers x 500 kg onions into 5,000 kg and splits net payout exactly", () => {
+  const contributions = Array.from({ length: 10 }, (_, idx) => ({
+    id: `c-${idx}`,
+    batchId: "b1",
+    memberUserId: `f-${idx}`,
+    memberName: `Farmer ${idx + 1}`,
+    quantityKg: 500,
+    qualityGrade: "Grade A",
+    status: "approved",
+  }));
+  // Add one pending contribution that MUST be excluded
+  contributions.push({
+    id: "c-pending",
+    batchId: "b1",
+    memberUserId: "f-99",
+    memberName: "Pending Farmer",
+    quantityKg: 1000,
+    qualityGrade: "Grade A",
+    status: "pending",
+  });
+
+  assert.equal(aggregateApprovedKg(contributions), 5000);
+  const res = computeProRataSettlement(contributions, 24, 0.02);
+  assert.equal(res.grossAmountINR, 120000);
+  assert.equal(res.platformFeeINR, 2400);
+  assert.equal(res.netDistributableINR, 117600);
+  assert.equal(res.splits.length, 10);
+  const sumPayouts = res.splits.reduce((s, x) => s + x.payoutINR, 0);
+  assert.equal(sumPayouts, res.netDistributableINR, "Sum of farmer payouts must equal net distributable INR exactly");
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");
