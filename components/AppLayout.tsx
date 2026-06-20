@@ -48,6 +48,7 @@ const FARMER_GROUPS: NavGroup[] = [
       { label: "Smart Drip Ledger", path: "/app/irrigation", icon: Droplets },
       { label: "Weather Spray",     path: "/app/weather",    icon: CloudRain },
       { label: "Krishi-Share Rent", path: "/app/machinery",  icon: Tractor },
+      { label: "Schemes & PMFBY",   path: "/app/schemes",    icon: ShieldCheck },
       { label: "Crop Loss Claim",   path: "/app/insurance",  icon: ShieldAlert },
     ],
   },
