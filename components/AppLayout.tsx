@@ -6,7 +6,8 @@ import {
   LayoutDashboard, Camera, Mic, CloudRain, IndianRupee,
   History, Bell, User, LogOut, Menu, X, Sun, Moon,
   Leaf, ChevronDown, ShieldCheck, Settings, Users,
-  ShoppingBag, Tractor, Droplets, Plus, MapPin, Sprout, MessageSquare, PackageCheck
+  ShoppingBag, Tractor, Droplets, Plus, MapPin, Sprout, MessageSquare, PackageCheck,
+  Search, Bookmark, Truck, Star, FileText
 } from "lucide-react";
 import { useAuth, useTheme, type Role } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
@@ -64,22 +65,30 @@ const FARMER_GROUPS: NavGroup[] = [
 
 const BUYER_GROUPS: NavGroup[] = [
   {
-    title: "Buyer Trade Desk",
+    title: "Procurement",
     items: [
-      { label: "Trade Hub",             path: "/buyer/dashboard",                  icon: LayoutDashboard },
-      { label: "B2B Marketplace",       path: "/marketplace",                      icon: ShoppingBag },
-      { label: "Browse Harvests",       path: "/buyer/dashboard?tab=marketplace",  icon: ShoppingBag },
-      { label: "Enquiries & Quotes",    path: "/buyer/dashboard?tab=rfqs",         icon: Users },
-      { label: "Contracts & Orders",    path: "/buyer/dashboard?tab=contracts",    icon: ShieldCheck },
-      { label: "Settlements",           path: "/buyer/dashboard?tab=settlements",  icon: IndianRupee },
+      { label: "Overview",        path: "/buyer/dashboard",                 icon: LayoutDashboard },
+      { label: "Find Produce",    path: "/buyer/dashboard?tab=marketplace", icon: Search },
+      { label: "Saved Listings",  path: "/buyer/dashboard?tab=saved",       icon: Bookmark },
+      { label: "My RFQs",         path: "/buyer/dashboard?tab=rfqs",        icon: FileText },
+      { label: "Quotations",      path: "/buyer/dashboard?tab=quotes",      icon: Users },
+    ],
+  },
+  {
+    title: "Orders & Logistics",
+    items: [
+      { label: "Orders",              path: "/buyer/dashboard?tab=contracts",   icon: PackageCheck },
+      { label: "Suppliers",           path: "/marketplace",                     icon: ShoppingBag },
+      { label: "Delivery Tracking",   path: "/buyer/dashboard?tab=tracking",    icon: Truck },
+      { label: "Invoices & Payments", path: "/buyer/dashboard?tab=settlements", icon: IndianRupee },
     ],
   },
   {
     title: "Account",
     items: [
-      { label: "Verification",    path: "/app/verification",  icon: ShieldCheck },
-      { label: "Community Radar", path: "/app/notifications", icon: Bell },
-      { label: "My Profile",      path: "/app/profile",       icon: User },
+      { label: "Messages",         path: "/app/notifications",          icon: MessageSquare },
+      { label: "Reviews",          path: "/buyer/dashboard?tab=reviews",icon: Star },
+      { label: "Business Profile", path: "/app/verification",           icon: ShieldCheck },
     ],
   },
 ];
