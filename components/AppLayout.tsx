@@ -6,7 +6,7 @@ import {
   LayoutDashboard, Camera, Mic, CloudRain, IndianRupee,
   History, Bell, User, LogOut, Menu, X, Sun, Moon,
   Leaf, ChevronDown, ShieldCheck, Settings, Users,
-  ShoppingBag, TrendingDown, Tractor, Droplets, ShieldAlert, FileScan, Plus
+  ShoppingBag, Tractor, Droplets, Plus, MapPin, Sprout, MessageSquare, PackageCheck
 } from "lucide-react";
 import { useAuth, useTheme, type Role } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
@@ -26,47 +26,38 @@ interface NavGroup {
 
 const FARMER_GROUPS: NavGroup[] = [
   {
-    title: "Overview",
+    title: "Farm Hub",
     items: [
-      { label: "Main Hub",        path: "/app/dashboard",     icon: LayoutDashboard },
-      { label: "Season Report",   path: "/app/history",       icon: History },
-      { label: "Community Radar", path: "/app/notifications", icon: Bell },
+      { label: "Overview",          path: "/app/dashboard",            icon: LayoutDashboard },
+      { label: "My Farms",          path: "/app/dashboard?view=farms", icon: MapPin },
+      { label: "My Crops",          path: "/app/dashboard?view=crops", icon: Sprout },
     ],
   },
   {
-    title: "Diagnostics & AI",
+    title: "Agronomy & Alerts",
     items: [
-      { label: "Digital Doctor",   path: "/app/scanner",      icon: Camera },
-      { label: "OCR Label & Soil", path: "/app/ocr",          icon: FileScan, badge: "OCR" },
-      { label: "Agri-Voice",       path: "/app/voice",        icon: Mic },
-      { label: "Expert Consult",   path: "/app/consultation", icon: Users, badge: "Live" },
+      { label: "Crop Doctor",         path: "/app/scanner",      icon: Camera },
+      { label: "Irrigation & Soil",   path: "/app/irrigation",   icon: Droplets },
+      { label: "Weather & Alerts",    path: "/app/weather",      icon: CloudRain },
+      { label: "Expert Consultation", path: "/app/consultation", icon: Users, badge: "Live" },
     ],
   },
   {
-    title: "Farm Operations",
+    title: "Markets & Services",
     items: [
-      { label: "Smart Drip Ledger", path: "/app/irrigation", icon: Droplets },
-      { label: "Weather Spray",     path: "/app/weather",    icon: CloudRain },
-      { label: "Krishi-Share Rent", path: "/app/machinery",  icon: Tractor },
-      { label: "Schemes & PMFBY",   path: "/app/schemes",    icon: ShieldCheck },
-      { label: "Crop Loss Claim",   path: "/app/insurance",  icon: ShieldAlert },
+      { label: "Mandi Prices",        path: "/app/markets",   icon: IndianRupee },
+      { label: "Sell Produce",        path: "/marketplace",   icon: ShoppingBag },
+      { label: "My Orders",           path: "/app/direct",    icon: PackageCheck },
+      { label: "Equipment Rental",    path: "/app/machinery", icon: Tractor },
+      { label: "Schemes & Insurance", path: "/app/schemes",   icon: ShieldCheck },
     ],
   },
   {
-    title: "Markets & Trade",
+    title: "Account & Reports",
     items: [
-      { label: "Mandi-Pro",          path: "/app/markets",       icon: IndianRupee },
-      { label: "B2B Marketplace",    path: "/marketplace",       icon: ShoppingBag },
-      { label: "Agri-Inputs Store",  path: "/inputs",            icon: ShoppingBag },
-      { label: "Kisan-to-Kitchen",   path: "/app/direct",        icon: ShoppingBag },
-      { label: "Glut Early Warning", path: "/app/glut-forecast", icon: TrendingDown },
-    ],
-  },
-  {
-    title: "Account",
-    items: [
-      { label: "Verification", path: "/app/verification", icon: ShieldCheck },
-      { label: "My Profile",   path: "/app/profile",      icon: User },
+      { label: "Messages",           path: "/app/notifications", icon: MessageSquare },
+      { label: "Reports",            path: "/app/history",       icon: History },
+      { label: "Profile & Settings", path: "/app/profile",       icon: User },
     ],
   },
 ];
