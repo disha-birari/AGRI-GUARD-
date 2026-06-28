@@ -187,7 +187,10 @@ export default function GlutForecastPage() {
               </div>
 
               <button 
-                onClick={() => alert(`Connecting with long-haul refrigerated freight transport for ${data.recommendedActions.interStateArbitrage.destinationMandi}...`)}
+                onClick={() => {
+                  setBookingSuccess(`Freight enquiry drafted for ${data.recommendedActions.interStateArbitrage.destinationMandi}. Review quotes on the Logistics workflow before confirming.`);
+                  setTimeout(() => setBookingSuccess(null), 5000);
+                }}
                 style={{ width: "100%", padding: "10px", borderRadius: 8, background: "#c4501a", color: "#fff", border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer" }}
               >
                 Arrange Long-Haul Transport →
@@ -230,7 +233,10 @@ export default function GlutForecastPage() {
               </div>
 
               <button 
-                onClick={() => alert(`Direct procurement purchase agreement sent to ${data.recommendedActions.foodProcessorConnect.companyName}!`)}
+                onClick={() => {
+                  setBookingSuccess(`Bulk offer draft prepared for ${data.recommendedActions.foodProcessorConnect.companyName}. Publish in Marketplace to receive verified buyer confirmation.`);
+                  setTimeout(() => setBookingSuccess(null), 5000);
+                }}
                 style={{ width: "100%", padding: "10px", borderRadius: 8, background: "#8b5e3c", color: "#fff", border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer" }}
               >
                 Submit Bulk Batch to Factory →
