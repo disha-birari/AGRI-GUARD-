@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ReactNode, FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Leaf, Eye, EyeOff, ArrowRight, Sprout, ShoppingBag, Microscope, ShieldCheck, CheckCircle2 } from "lucide-react";
+import { Leaf, Eye, EyeOff, ArrowRight, Sprout, ShoppingBag, Microscope, ShieldCheck, CheckCircle2, Store } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { DEMO_USERS } from "@/lib/data";
 import { db } from "@/lib/db";
@@ -45,7 +45,7 @@ export default function Login() {
             .eq("id", authData.user.id)
             .maybeSingle();
 
-          const role = (profile?.role || authData.user.user_metadata?.role || "farmer") as "farmer" | "buyer" | "expert" | "admin";
+          const role = (profile?.role || authData.user.user_metadata?.role || "farmer") as "farmer" | "buyer" | "seller" | "expert" | "admin";
           const name = profile?.name || authData.user.user_metadata?.name || "Farmer";
           login({
             id: authData.user.id,
@@ -63,7 +63,7 @@ export default function Login() {
             crops: profile?.crops || undefined,
           });
 
-          const dest = role === "expert" ? "/expert/dashboard" : role === "admin" ? "/admin/dashboard" : role === "buyer" ? "/buyer/dashboard" : "/app/dashboard";
+          const dest = role === "expert" ? "/expert/dashboard" : role === "admin" ? "/admin/dashboard" : role === "buyer" ? "/buyer/dashboard" : role === "seller" ? "/seller/dashboard" : "/app/dashboard";
           router.push(dest);
         }
       } catch (err: any) {
@@ -93,7 +93,7 @@ export default function Login() {
         if (matched) {
           const { password: _pw, ...userProfile } = matched;
           login(userProfile);
-          const dest = userProfile.role === "expert" ? "/expert/dashboard" : userProfile.role === "admin" ? "/admin/dashboard" : userProfile.role === "buyer" ? "/buyer/dashboard" : "/app/dashboard";
+          const dest = userProfile.role === "expert" ? "/expert/dashboard" : userProfile.role === "admin" ? "/admin/dashboard" : userProfile.role === "buyer" ? "/buyer/dashboard" : userProfile.role === "seller" ? "/seller/dashboard" : "/app/dashboard";
           router.push(dest);
         } else {
           setError("Invalid credentials. Sign up for a new account or try a demo account below.");
@@ -121,7 +121,7 @@ export default function Login() {
     }
   };
 
-  const demoLogin = (role: "farmer" | "expert" | "admin" | "buyer") => {
+  const demoLogin = (role: "farmer" | "expert" | "admin" | "buyer" | "seller") => {
     setLoading(true);
     setTimeout(() => {
       const demo = DEMO_USERS[role];
@@ -134,7 +134,7 @@ export default function Login() {
         joined: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }),
       });
       login(demo);
-      const dest = role === "expert" ? "/expert/dashboard" : role === "admin" ? "/admin/dashboard" : role === "buyer" ? "/buyer/dashboard" : "/app/dashboard";
+      const dest = role === "expert" ? "/expert/dashboard" : role === "admin" ? "/admin/dashboard" : role === "buyer" ? "/buyer/dashboard" : role === "seller" ? "/seller/dashboard" : "/app/dashboard";
       router.push(dest);
     }, 350);
   };
@@ -312,6 +312,7 @@ export default function Login() {
               {[
                 { role: "farmer" as const, label: "Farmer", sub: "Farmer Workspace", icon: Sprout, color: "#166534" },
                 { role: "buyer"  as const, label: "Direct Buyer", sub: "Direct Market", icon: ShoppingBag, color: "#0f766e" },
+                { role: "seller" as const, label: "Input Seller", sub: "Seller Storefront", icon: Store, color: "#b45309" },
                 { role: "expert" as const, label: "Agronomist", sub: "Expert Queue", icon: Microscope, color: "#c2410c" },
                 { role: "admin"  as const, label: "Admin", sub: "Operations Console", icon: ShieldCheck, color: "#4338ca" },
               ].map((item) => (

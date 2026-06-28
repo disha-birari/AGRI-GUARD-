@@ -7,7 +7,7 @@ import {
   History, Bell, User, LogOut, Menu, X, Sun, Moon,
   Leaf, ChevronDown, ShieldCheck, Settings, Users,
   ShoppingBag, Tractor, Droplets, Plus, MapPin, Sprout, MessageSquare, PackageCheck,
-  Search, Bookmark, Truck, Star, FileText
+  Search, Bookmark, Truck, Star, FileText, Store, Package
 } from "lucide-react";
 import { useAuth, useTheme, type Role } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
@@ -93,6 +93,36 @@ const BUYER_GROUPS: NavGroup[] = [
   },
 ];
 
+const SELLER_GROUPS: NavGroup[] = [
+  {
+    title: "Storefront",
+    items: [
+      { label: "Overview",    path: "/seller/dashboard",                  icon: LayoutDashboard },
+      { label: "My Store",    path: "/seller/dashboard?tab=store",        icon: Store },
+      { label: "Add Product", path: "/seller/dashboard?tab=add-product",  icon: Plus },
+      { label: "Inventory",   path: "/seller/dashboard?tab=inventory",    icon: Package },
+    ],
+  },
+  {
+    title: "Sales & Fulfilment",
+    items: [
+      { label: "Orders",          path: "/seller/dashboard?tab=orders",     icon: PackageCheck },
+      { label: "Buyer Enquiries", path: "/seller/dashboard?tab=enquiries",  icon: MessageSquare },
+      { label: "Quotations",      path: "/seller/dashboard?tab=quotations", icon: FileText },
+      { label: "Delivery",        path: "/seller/dashboard?tab=delivery",   icon: Truck },
+      { label: "Payments",        path: "/seller/dashboard?tab=payments",   icon: IndianRupee },
+    ],
+  },
+  {
+    title: "Trust & Account",
+    items: [
+      { label: "Reviews",           path: "/seller/dashboard?tab=reviews",  icon: Star },
+      { label: "Verification",      path: "/app/verification",              icon: ShieldCheck },
+      { label: "Business Settings", path: "/seller/dashboard?tab=settings", icon: Settings },
+    ],
+  },
+];
+
 const EXPERT_GROUPS: NavGroup[] = [
   {
     title: "Agronomist Queue",
@@ -144,7 +174,9 @@ export default function AppLayout({
             ? "/admin/dashboard"
             : user.role === "buyer"
               ? "/buyer/dashboard"
-              : "/app/dashboard";
+              : user.role === "seller"
+                ? "/seller/dashboard"
+                : "/app/dashboard";
       router.push(fallback);
     }
   }, [loading, user, allowedRoles, router]);
@@ -160,7 +192,8 @@ export default function AppLayout({
   const groups =
     user.role === "expert" ? EXPERT_GROUPS :
     user.role === "admin"  ? ADMIN_GROUPS  :
-    user.role === "buyer"  ? BUYER_GROUPS  : FARMER_GROUPS;
+    user.role === "buyer"  ? BUYER_GROUPS  :
+    user.role === "seller" ? SELLER_GROUPS : FARMER_GROUPS;
 
   const allItems = groups.flatMap(g => g.items);
   const currentNavItem = allItems.find(item => {
@@ -193,7 +226,7 @@ export default function AppLayout({
               AgriGuard
             </p>
             <p style={{ fontFamily: MRP, fontSize: 10.5, fontWeight: 600, color: "#8b978e", margin: "2px 0 0", textTransform: "uppercase", letterSpacing: "0.06em" }}>
-              {t(user.role === "expert" ? "Expert Portal" : user.role === "admin" ? "Admin Panel" : user.role === "buyer" ? "Buyer Portal" : "Farmer Portal")}
+              {t(user.role === "expert" ? "Expert Portal" : user.role === "admin" ? "Admin Panel" : user.role === "buyer" ? "Buyer Portal" : user.role === "seller" ? "Seller Portal" : "Farmer Portal")}
             </p>
           </div>
         </button>

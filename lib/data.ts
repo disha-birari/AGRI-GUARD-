@@ -120,5 +120,11 @@ export const DEMO_USERS: Record<string, User> = {
     role: "buyer", avatar: "DB", language: "en",
     state: "Maharashtra", district: "Nashik",
   },
+  seller: {
+    id: "s1", name: "Demo Seller", email: "seller@agriguard.in",
+    role: "seller", avatar: "DS", language: "en",
+    state: "Maharashtra", district: "Nashik",
+    shopName: "Sahyadri Agri Inputs",
+  },
 };
 
