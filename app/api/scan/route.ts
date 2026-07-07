@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { foliarMLClassifier } from "@/lib/ml-classifier";
-import { ragEngine } from "@/lib/rag-engine";
 import { cleanJsonResponse, generateGeminiContent, resolveImageData } from "@/lib/gemini";
 
 function buildNonLeafResponse(cropHint: string, mlFeatures: any, source: string) {
