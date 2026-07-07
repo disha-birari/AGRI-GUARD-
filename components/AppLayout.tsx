@@ -3,7 +3,7 @@
 import { useState, useEffect, type ElementType, type ReactNode } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import {
-  LayoutDashboard, Camera, Mic, CloudRain, IndianRupee,
+  LayoutDashboard, Camera, CloudRain, IndianRupee,
   History, Bell, User, LogOut, Menu, X, Sun, Moon,
   Leaf, ChevronDown, ShieldCheck, Settings, Users,
   ShoppingBag, Tractor, Droplets, Plus, MapPin, Sprout, MessageSquare, PackageCheck,
