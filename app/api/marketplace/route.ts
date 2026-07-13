@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireServerAuth } from "@/lib/server-auth";
 import {
   canAcceptQuotationQuantity,
   compareQuotations,
@@ -63,6 +64,8 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const action = String(body.action || "");
+    const auth = await requireServerAuth(req);
+    if (!auth.ok) return auth.response;
     const nowIso = new Date().toISOString();
 
     if (action === "create_listing") {

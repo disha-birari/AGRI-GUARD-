@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { requireServerAuth } from "@/lib/server-auth";
 import {
   computeVerificationBadges,
   getExpiringDocuments,
@@ -18,7 +19,10 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const scope = searchParams.get("scope");
-    const userId = searchParams.get("userId") || "guest";
+    const auth = await requireServerAuth(req, scope === "admin" ? ["admin"] : undefined);
+    if (!auth.ok) return auth.response;
+    const userId =
+      auth.user.mode === "supabase" ? auth.user.id : searchParams.get("userId") || auth.user.id;
 
     let docs = [...docsStore];
     if (supabase) {
@@ -81,10 +85,14 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const action = String(body.action || "");
+    const auth = await requireServerAuth(req, action === "admin_review" ? ["admin"] : undefined);
+    if (!auth.ok) return auth.response;
+    const verifiedUserId =
+      auth.user.mode === "supabase" ? auth.user.id : String(body.userId || auth.user.id);
     const nowIso = new Date().toISOString();
 
     if (action === "mark_phone_verified") {
-      const userId = String(body.userId || "guest");
+      const userId = verifiedUserId;
       phoneVerifiedMap.set(userId, true);
       if (supabase) {
         try {
@@ -97,7 +105,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "save_roles") {
-      const userId = String(body.userId || "guest");
+      const userId = verifiedUserId;
       const rawRoles: AppRole[] = Array.isArray(body.roles) ? body.roles : [];
       const safeRoles = rawRoles.filter(r => r !== "admin");
       if (safeRoles.length === 0) {

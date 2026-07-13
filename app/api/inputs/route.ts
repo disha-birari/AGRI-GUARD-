@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireServerAuth } from "@/lib/server-auth";
 import {
   filterInputProducts,
   validateChemicalSafetyMetadata,
@@ -44,6 +45,8 @@ export async function POST(req: NextRequest) {
     const nowIso = new Date().toISOString();
 
     if (action === "create_store") {
+      const auth = await requireServerAuth(req, ["seller", "admin"]);
+      if (!auth.ok) return auth.response;
       if (!body.shopName) {
         return NextResponse.json({ error: "shopName is required." }, { status: 400 });
       }
@@ -53,7 +56,7 @@ export async function POST(req: NextRequest) {
         .filter(Boolean);
       const store: SellerStore = {
         id: `store-${Date.now()}`,
-        ownerId: String(body.ownerId || "seller-guest"),
+        ownerId: auth.user.mode === "supabase" ? auth.user.id : String(body.ownerId || auth.user.id),
         shopName: String(body.shopName).trim(),
         address: String(body.address || "").trim(),
         licenceNumber: String(body.licenceNumber || "").trim(),
@@ -66,6 +69,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "create_product") {
+      const auth = await requireServerAuth(req, ["seller", "admin"]);
+      if (!auth.ok) return auth.response;
       const category = (body.category || "seeds") as InputCategory;
       const permittedUses = Array.isArray(body.permittedUses)
         ? body.permittedUses
@@ -119,6 +124,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "place_order") {
+      const auth = await requireServerAuth(req);
+      if (!auth.ok) return auth.response;
       const items = Array.isArray(body.items) ? body.items : [];
       if (items.length === 0) {
         return NextResponse.json({ error: "Cart is empty." }, { status: 400 });
@@ -143,7 +150,7 @@ export async function POST(req: NextRequest) {
 
       const order: InputPurchaseOrder = {
         id: `PO-${Date.now().toString().slice(-6)}`,
-        buyerId: String(body.buyerId || "farmer-guest"),
+        buyerId: auth.user.mode === "supabase" ? auth.user.id : String(body.buyerId || auth.user.id),
         storeId: String(items[0].storeId || "store-default"),
         items,
         totalINR: Math.round(totalINR),
@@ -157,6 +164,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "update_order_status") {
+      const auth = await requireServerAuth(req, ["seller", "admin"]);
+      if (!auth.ok) return auth.response;
       const order = ordersStore.find(o => o.id === body.orderId);
       if (!order) return NextResponse.json({ error: "Order not found." }, { status: 404 });
       if (!["dispatched", "delivered", "cancelled"].includes(body.status)) {
@@ -167,13 +176,15 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "request_return") {
+      const auth = await requireServerAuth(req);
+      if (!auth.ok) return auth.response;
       const order = ordersStore.find(o => o.id === body.purchaseOrderId);
       if (!order) return NextResponse.json({ error: "Purchase order not found." }, { status: 404 });
       if (!body.reason) return NextResponse.json({ error: "Return reason is required." }, { status: 400 });
       const ret: InputReturnRequest = {
         id: `RET-${Date.now().toString().slice(-6)}`,
         purchaseOrderId: order.id,
-        buyerId: String(body.buyerId || order.buyerId),
+        buyerId: auth.user.mode === "supabase" ? auth.user.id : String(body.buyerId || order.buyerId),
         reason: String(body.reason).trim(),
         status: "requested",
         createdAt: nowIso,
