@@ -3,6 +3,7 @@ import { Plus_Jakarta_Sans, Manrope, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/lib/context";
 import { Toaster } from "@/components/ui/sonner";
+import PwaRegister from "@/components/PwaRegister";
 
 const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-plus-jakarta",
@@ -39,6 +40,7 @@ export default function RootLayout({
         <Providers>
           {children}
           <Toaster />
+          <PwaRegister />
         </Providers>
       </body>
     </html>
