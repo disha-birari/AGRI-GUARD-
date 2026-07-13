@@ -438,7 +438,14 @@ export default function DigitalDoctorScanner() {
                 )}
               </div>
             ) : (
-              <div onClick={() => fileRef.current?.click()} style={{ width: "100%", textAlign: "center", padding: 40, cursor: "pointer" }}>
+              <div
+                role="button"
+                tabIndex={0}
+                aria-label="Upload diseased leaf photo"
+                onClick={() => fileRef.current?.click()}
+                onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileRef.current?.click(); } }}
+                style={{ width: "100%", textAlign: "center", padding: 40, cursor: "pointer" }}
+              >
                 <div style={{ width: 56, height: 56, borderRadius: 14, background: "rgba(196,80,26,0.1)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px" }}>
                   <Upload size={24} color="#c4501a" />
                 </div>

@@ -297,9 +297,16 @@ export default function HistoryAndSeasonReport() {
               : `https://images.unsplash.com/${scan.img?.startsWith("photo-") ? scan.img : `photo-${scan.img || "1416879595882-3373a0480b5b"}`}?w=64&h=64&fit=crop&auto=format`;
             return (
               <div key={scan.id} style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, overflow: "hidden", boxShadow: shadow(isDark, 1) }}>
-                <div style={{ display: "flex", gap: 14, alignItems: "center", padding: "16px 18px", cursor: "pointer" }} onClick={() => setExpanded(isExp ? null : scan.id)}>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isExp}
+                  onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setExpanded(isExp ? null : scan.id); } }}
+                  style={{ display: "flex", gap: 14, alignItems: "center", padding: "16px 18px", cursor: "pointer" }}
+                  onClick={() => setExpanded(isExp ? null : scan.id)}
+                >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={imgId} alt="" style={{ width: 56, height: 56, borderRadius: 10, objectFit: "cover", flexShrink: 0 }} />
+                  <img src={imgId} alt={`${scan.crop || "Crop"} — ${scan.disease || "scan"}`} style={{ width: 56, height: 56, borderRadius: 10, objectFit: "cover", flexShrink: 0 }} />
                   <div style={{ flex: 1 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 4 }}>
                       <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 15, color: d.text, margin: 0 }}>{scan.disease}</p>

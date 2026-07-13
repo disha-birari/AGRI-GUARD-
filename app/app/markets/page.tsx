@@ -127,7 +127,9 @@ export default function MandiPro() {
         pos => {
           setUserCoords({ lat: pos.coords.latitude, lon: pos.coords.longitude });
         },
-        () => console.log("Using default Nashik Mandi coordinates")
+        () => {
+          // Keep district-resolved fallback coordinates when GPS permission is denied
+        }
       );
     }
   }, []);
