@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireServerAuth } from "@/lib/server-auth";
+import { apiActionSchema, createListingSchema, parseJsonBody, validatePayload } from "@/lib/api-schemas";
 import {
   canAcceptQuotationQuantity,
   compareQuotations,
@@ -62,20 +63,18 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const action = String(body.action || "");
+    const parsed = await parseJsonBody(req, apiActionSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data as Record<string, any>;
+    const action = parsed.data.action;
     const auth = await requireServerAuth(req);
     if (!auth.ok) return auth.response;
     const nowIso = new Date().toISOString();
 
     if (action === "create_listing") {
-      if (!body.crop || !body.quantity || !body.locationLabel) {
-        return NextResponse.json(
-          { error: "crop, quantity, and locationLabel are required." },
-          { status: 400 }
-        );
-      }
-      const pricingMode = body.pricingMode === "request_offers" ? "request_offers" : "fixed";
+      const listingCheck = validatePayload(body, createListingSchema);
+      if (!listingCheck.ok) return listingCheck.response;
+      const pricingMode = listingCheck.data.pricingMode;
       if (pricingMode === "fixed" && (!body.expectedPricePerUnit || Number(body.expectedPricePerUnit) <= 0)) {
         return NextResponse.json(
           { error: "expectedPricePerUnit must be > 0 when pricingMode is 'fixed'." },

@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireServerAuth } from "@/lib/server-auth";
 import {
+  apiActionSchema,
+  createInputProductSchema,
+  createStoreSchema,
+  parseJsonBody,
+  placeInputOrderSchema,
+  requestInputReturnSchema,
+  updateInputOrderStatusSchema,
+  validatePayload,
+} from "@/lib/api-schemas";
+import {
   filterInputProducts,
   validateChemicalSafetyMetadata,
   type InputCategory,
@@ -40,27 +50,28 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const action = String(body.action || "");
+    const parsed = await parseJsonBody(req, apiActionSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data as Record<string, any>;
+    const action = parsed.data.action;
     const nowIso = new Date().toISOString();
 
     if (action === "create_store") {
       const auth = await requireServerAuth(req, ["seller", "admin"]);
       if (!auth.ok) return auth.response;
-      if (!body.shopName) {
-        return NextResponse.json({ error: "shopName is required." }, { status: 400 });
-      }
-      const pins = String(body.serviceablePincodes || "")
+      const storeCheck = validatePayload(body, createStoreSchema);
+      if (!storeCheck.ok) return storeCheck.response;
+      const pins = storeCheck.data.serviceablePincodes
         .split(/[,\s]+/)
         .map(s => s.trim())
         .filter(Boolean);
       const store: SellerStore = {
         id: `store-${Date.now()}`,
         ownerId: auth.user.mode === "supabase" ? auth.user.id : String(body.ownerId || auth.user.id),
-        shopName: String(body.shopName).trim(),
-        address: String(body.address || "").trim(),
-        licenceNumber: String(body.licenceNumber || "").trim(),
-        verified: Boolean(body.licenceNumber),
+        shopName: storeCheck.data.shopName,
+        address: storeCheck.data.address,
+        licenceNumber: storeCheck.data.licenceNumber,
+        verified: Boolean(storeCheck.data.licenceNumber),
         serviceablePincodes: pins,
         createdAt: nowIso,
       };
@@ -71,7 +82,9 @@ export async function POST(req: NextRequest) {
     if (action === "create_product") {
       const auth = await requireServerAuth(req, ["seller", "admin"]);
       if (!auth.ok) return auth.response;
-      const category = (body.category || "seeds") as InputCategory;
+      const prodCheck = validatePayload(body, createInputProductSchema);
+      if (!prodCheck.ok) return prodCheck.response;
+      const category = prodCheck.data.category as InputCategory;
       const permittedUses = Array.isArray(body.permittedUses)
         ? body.permittedUses
         : String(body.permittedUses || "").split(",").map(s => s.trim()).filter(Boolean);
@@ -126,10 +139,9 @@ export async function POST(req: NextRequest) {
     if (action === "place_order") {
       const auth = await requireServerAuth(req);
       if (!auth.ok) return auth.response;
-      const items = Array.isArray(body.items) ? body.items : [];
-      if (items.length === 0) {
-        return NextResponse.json({ error: "Cart is empty." }, { status: 400 });
-      }
+      const orderCheck = validatePayload(body, placeInputOrderSchema);
+      if (!orderCheck.ok) return orderCheck.response;
+      const items = orderCheck.data.items as any[];
 
       // Check stock atomically before decrementing
       for (const item of items) {
@@ -166,21 +178,21 @@ export async function POST(req: NextRequest) {
     if (action === "update_order_status") {
       const auth = await requireServerAuth(req, ["seller", "admin"]);
       if (!auth.ok) return auth.response;
-      const order = ordersStore.find(o => o.id === body.orderId);
+      const statusCheck = validatePayload(body, updateInputOrderStatusSchema);
+      if (!statusCheck.ok) return statusCheck.response;
+      const order = ordersStore.find(o => o.id === statusCheck.data.orderId);
       if (!order) return NextResponse.json({ error: "Order not found." }, { status: 404 });
-      if (!["dispatched", "delivered", "cancelled"].includes(body.status)) {
-        return NextResponse.json({ error: "Invalid order status." }, { status: 400 });
-      }
-      order.status = body.status;
+      order.status = statusCheck.data.status;
       return NextResponse.json({ success: true, order });
     }
 
     if (action === "request_return") {
       const auth = await requireServerAuth(req);
       if (!auth.ok) return auth.response;
-      const order = ordersStore.find(o => o.id === body.purchaseOrderId);
+      const retCheck = validatePayload(body, requestInputReturnSchema);
+      if (!retCheck.ok) return retCheck.response;
+      const order = ordersStore.find(o => o.id === retCheck.data.purchaseOrderId);
       if (!order) return NextResponse.json({ error: "Purchase order not found." }, { status: 404 });
-      if (!body.reason) return NextResponse.json({ error: "Return reason is required." }, { status: 400 });
       const ret: InputReturnRequest = {
         id: `RET-${Date.now().toString().slice(-6)}`,
         purchaseOrderId: order.id,

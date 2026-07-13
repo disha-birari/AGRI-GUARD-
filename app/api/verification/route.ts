@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { requireServerAuth } from "@/lib/server-auth";
+import { adminReviewDocSchema, apiActionSchema, parseJsonBody, saveRolesSchema, validatePayload } from "@/lib/api-schemas";
 import {
   computeVerificationBadges,
   getExpiringDocuments,
@@ -83,8 +84,10 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const action = String(body.action || "");
+    const parsed = await parseJsonBody(req, apiActionSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data as Record<string, any>;
+    const action = parsed.data.action;
     const auth = await requireServerAuth(req, action === "admin_review" ? ["admin"] : undefined);
     if (!auth.ok) return auth.response;
     const verifiedUserId =
@@ -106,8 +109,9 @@ export async function POST(req: NextRequest) {
 
     if (action === "save_roles") {
       const userId = verifiedUserId;
-      const rawRoles: AppRole[] = Array.isArray(body.roles) ? body.roles : [];
-      const safeRoles = rawRoles.filter(r => r !== "admin");
+      const rolesCheck = validatePayload(body, saveRolesSchema);
+      if (!rolesCheck.ok) return rolesCheck.response;
+      const safeRoles = (rolesCheck.data.roles as AppRole[]).filter(r => r !== "admin");
       if (safeRoles.length === 0) {
         return NextResponse.json({ error: "Select at least one role." }, { status: 400 });
       }
@@ -181,14 +185,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "admin_review") {
-      const { docId, status, reviewNotes } = body as {
-        docId?: string;
-        status?: VerificationStatus;
-        reviewNotes?: string;
-      };
-      if (!docId || !status || !["approved", "rejected", "needs_correction"].includes(status)) {
-        return NextResponse.json({ error: "Valid docId and status are required." }, { status: 400 });
-      }
+      const reviewCheck = validatePayload(body, adminReviewDocSchema);
+      if (!reviewCheck.ok) return reviewCheck.response;
+      const { docId, status, reviewNotes } = reviewCheck.data;
       if ((status === "rejected" || status === "needs_correction") && !String(reviewNotes || "").trim()) {
         return NextResponse.json(
           { error: "Provide a clear reason when rejecting or requesting corrections." },

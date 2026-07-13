@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { computePaymentSplit, verifyWebhookSignature, type PaymentTerm } from "@/lib/payments";
 import { requireServerAuth } from "@/lib/server-auth";
+import { createPaymentOrderSchema, validatePayload } from "@/lib/api-schemas";
 
 interface PaymentRecord {
   id: string;
@@ -64,20 +65,16 @@ export async function POST(req: NextRequest) {
     if (action === "create_payment_order") {
       const auth = await requireServerAuth(req);
       if (!auth.ok) return auth.response;
-      const idempotencyKey = String(body.idempotencyKey || "").trim();
-      if (!idempotencyKey) {
-        return NextResponse.json({ error: "idempotencyKey is required." }, { status: 400 });
-      }
+      const payCheck = validatePayload(body, createPaymentOrderSchema);
+      if (!payCheck.ok) return payCheck.response;
+      const idempotencyKey = payCheck.data.idempotencyKey;
       const existing = byIdempotencyKey.get(idempotencyKey);
       if (existing) {
         return NextResponse.json({ success: true, duplicate: true, payment: existing });
       }
-      const orderTotal = Number(body.orderTotalINR);
-      if (!Number.isFinite(orderTotal) || orderTotal <= 0) {
-        return NextResponse.json({ error: "orderTotalINR must be > 0." }, { status: 400 });
-      }
-      const term = (body.term === "advance" || body.term === "balance" ? body.term : "full") as PaymentTerm;
-      const split = computePaymentSplit(orderTotal, term, 0.02, Number(body.advancePercent || 30));
+      const orderTotal = payCheck.data.orderTotalINR;
+      const term = payCheck.data.term as PaymentTerm;
+      const split = computePaymentSplit(orderTotal, term, 0.02, payCheck.data.advancePercent);
       const payment: PaymentRecord = {
         id: `PAY-${Date.now().toString().slice(-6)}`,
         orderId: String(body.orderId || "ORD-UNKNOWN"),
