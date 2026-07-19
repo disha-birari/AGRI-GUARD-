@@ -1,13 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { requireServerAuth } from "@/lib/server-auth";
+import { ocrRequestSchema, parseJsonBody } from "@/lib/api-schemas";
 import { agriOCREngine } from "@/lib/ocr-engine";
 import { cleanJsonResponse, generateGeminiContent, resolveImageData } from "@/lib/gemini";
 
 export async function POST(req: NextRequest) {
   const limited = enforceRateLimit(req, { scope: "ocr", limit: 15, windowMs: 60_000 });
   if (limited) return limited;
+  const auth = await requireServerAuth(req);
+  if (!auth.ok) return auth.response;
   try {
-    const body = await req.json();
+    const parsed = await parseJsonBody(req, ocrRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data as Record<string, any>;
     const mode = body.mode === "soil_card" ? "soil_card" : "pesticide";
     const image: string | undefined = body.image;
     const rawText: string | undefined = body.rawText;

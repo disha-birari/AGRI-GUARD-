@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { requireServerAuth } from "@/lib/server-auth";
+import { parseJsonBody, scanRequestSchema } from "@/lib/api-schemas";
 import { foliarMLClassifier } from "@/lib/ml-classifier";
 import { cleanJsonResponse, generateGeminiContent, resolveImageData } from "@/lib/gemini";
 
@@ -28,11 +30,15 @@ function buildNonLeafResponse(cropHint: string, mlFeatures: any, source: string)
 export async function POST(req: NextRequest) {
   const limited = enforceRateLimit(req, { scope: "scan", limit: 15, windowMs: 60_000 });
   if (limited) return limited;
+  const auth = await requireServerAuth(req);
+  if (!auth.ok) return auth.response;
   let cropHint = "Crop";
   let mlFeatures: any = null;
   let hasPixelMetrics = false;
   try {
-    const body = await req.json();
+    const parsed = await parseJsonBody(req, scanRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data as Record<string, any>;
     const { image, pixelMetrics } = body;
     cropHint = body.cropHint || "Crop";
     if (!image || typeof image !== "string") {
