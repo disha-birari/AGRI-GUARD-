@@ -1,3 +1,4 @@
+import { randomInt, timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeIndianPhone } from "@/lib/identity";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -23,8 +24,12 @@ export async function POST(req: NextRequest) {
     if (action === "send") {
       const msg91Key = process.env.MSG91_AUTH_KEY;
       const msg91Template = process.env.MSG91_TEMPLATE_ID;
-      const code = String(Math.floor(100000 + Math.random() * 900000));
-      otpStore.set(phone, { code, expiresAt: Date.now() + 5 * 60 * 1000, attempts: 0 });
+      const now = Date.now();
+      for (const [k, v] of otpStore.entries()) {
+        if (now > v.expiresAt) otpStore.delete(k);
+      }
+      const code = String(randomInt(100000, 1000000));
+      otpStore.set(phone, { code, expiresAt: now + 5 * 60 * 1000, attempts: 0 });
 
       if (msg91Key && msg91Template) {
         try {
@@ -54,27 +59,45 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // Honest demo mode when MSG91 credentials are not configured
+      // Never expose preview OTP in production when SMS provider is missing
+      if (process.env.NODE_ENV === "production") {
+        otpStore.delete(phone);
+        return NextResponse.json(
+          { error: "SMS OTP service is not configured." },
+          { status: 503 }
+        );
+      }
+
+      // Honest demo mode only in non-production dev/test environments
       return NextResponse.json({
         success: true,
         phone,
         provider: "demo_otp",
         demoOtp: code,
-        message: "SMS provider not configured (MSG91_AUTH_KEY missing). Use the preview OTP for testing.",
+        message: "SMS provider not configured (MSG91_AUTH_KEY missing). Use the preview OTP for local testing.",
       });
     }
 
     if (action === "verify") {
       const submitted = String(body.otp || "").trim();
+      if (!/^\d{6}$/.test(submitted)) {
+        return NextResponse.json({ error: "Enter a valid 6-digit OTP code." }, { status: 400 });
+      }
       const record = otpStore.get(phone);
       if (!record || Date.now() > record.expiresAt) {
+        otpStore.delete(phone);
         return NextResponse.json({ error: "OTP expired or not requested. Please resend." }, { status: 400 });
       }
       if (record.attempts >= 5) {
         otpStore.delete(phone);
         return NextResponse.json({ error: "Too many invalid attempts. Request a new OTP." }, { status: 429 });
       }
-      if (submitted !== record.code) {
+      const expectedBuf = Buffer.from(record.code, "utf8");
+      const submittedBuf = Buffer.from(submitted, "utf8");
+      const isMatch =
+        expectedBuf.length === submittedBuf.length &&
+        timingSafeEqual(expectedBuf, submittedBuf);
+      if (!isMatch) {
         record.attempts += 1;
         return NextResponse.json({ error: "Incorrect OTP code. Please try again." }, { status: 400 });
       }
