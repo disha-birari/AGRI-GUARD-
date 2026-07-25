@@ -7,6 +7,7 @@ import { PJS, MRP, shadow } from "@/lib/ds";
 import {
   canPerformSensitiveAction,
   computeProfileCompletion,
+  toVerificationScope,
   type AppRole,
   type VerificationBadges,
   type VerificationDocRecord,
@@ -34,7 +35,7 @@ export default function VerificationCenterPage() {
 
   // Upload form
   const [roleScope, setRoleScope] = useState<VerificationDocRecord["roleScope"]>(
-    user?.role === "buyer" ? "buyer" : user?.role === "expert" ? "agronomist" : "input_seller"
+    toVerificationScope(user?.role)
   );
   const [docType, setDocType] = useState("GSTIN Certificate / Trade Licence");
   const [expiresAt, setExpiresAt] = useState("");
