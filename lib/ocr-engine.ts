@@ -1,6 +1,8 @@
 // OCR & Document Intelligence Engine (Pesticide Label & Soil Health Card Reader)
 // Extracts chemical formulas, dilution rates, safety waiting periods, and NPK metrics locally
 
+export type LabelFieldSource = "label" | "reference_table" | "missing";
+
 export interface PesticideLabelData {
   tradeName: string;
   activeIngredient: string;
@@ -11,6 +13,11 @@ export interface PesticideLabelData {
   safetyPrecautions: string[];
   antidoteNote: string;
   matchedFromInput: boolean;
+  fieldSources?: {
+    dosagePerLiter: LabelFieldSource;
+    dosagePerAcre: LabelFieldSource;
+    preHarvestIntervalDays: LabelFieldSource;
+  };
 }
 
 export interface SoilHealthCardData {
@@ -172,28 +179,42 @@ function parseMetricOrNull(text: string, patterns: RegExp[]): number | null {
 }
 
 export class AgriOCREngine {
-  // Parse pesticide container label from OCR text stream
+  // Parse pesticide container label from OCR text stream.
+  // Always prefers values printed directly on the label; only fills missing fields from the reference table.
   public parsePesticideLabel(rawText: string): PesticideLabelData {
     const trimmed = rawText.trim();
     const lower = trimmed.toLowerCase();
 
+    // Extract values directly printed on the label FIRST
+    const dosageMatch = trimmed.match(/(\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(?:g|gm|ml)\s*\/\s*(?:l|lit|liter|litre))/i);
+    const acreDosageMatch = trimmed.match(/(\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(?:g|gm|kg|ml)\s*\/\s*acre)/i);
+    const phiMatch = trimmed.match(/(?:phi|waiting(?:\s+period)?|pre-harvest(?:\s+interval)?)[^\d]{0,20}(\d+)\s*days?/i);
+    const formulationMatch = trimmed.match(/\b(\d+(?:\.\d+)?%\s*(?:WP|WG|SL|EC|SC|SP|WDG|OD|PPM))\b/i);
+
+    const labelDosagePerLiter = dosageMatch ? dosageMatch[1].trim() : null;
+    const labelDosagePerAcre = acreDosageMatch ? acreDosageMatch[1].trim() : null;
+    const labelPhiDays = phiMatch ? Number.parseInt(phiMatch[1], 10) : null;
+
     for (const chemicalKey of Object.keys(COMMON_PESTICIDE_PATTERNS)) {
       if (lower.includes(chemicalKey)) {
         const base = COMMON_PESTICIDE_PATTERNS[chemicalKey];
-        const formulationMatch = trimmed.match(/\b(\d+(?:\.\d+)?%\s*(?:WP|WG|SL|EC|SC|SP|WDG|OD|PPM))\b/i);
         return {
           ...base,
           formulation: formulationMatch ? `${formulationMatch[1].toUpperCase()} (Detected)` : base.formulation,
+          recommendedDosagePerLiter: labelDosagePerLiter ?? base.recommendedDosagePerLiter,
+          recommendedDosagePerAcre: labelDosagePerAcre ?? base.recommendedDosagePerAcre,
+          preHarvestIntervalDays: labelPhiDays ?? base.preHarvestIntervalDays,
           matchedFromInput: true,
+          fieldSources: {
+            dosagePerLiter: labelDosagePerLiter ? "label" : "reference_table",
+            dosagePerAcre: labelDosagePerAcre ? "label" : "reference_table",
+            preHarvestIntervalDays: labelPhiDays !== null ? "label" : "reference_table",
+          },
         };
       }
     }
 
-    // Attempt generic extraction from raw OCR text
-    const dosageMatch = trimmed.match(/(\d+(?:\.\d+)?\s*(?:g|gm|ml)\s*\/\s*(?:l|lit|liter|litre))/i);
-    const phiMatch = trimmed.match(/(?:phi|waiting|pre-harvest)[^\d]{0,15}(\d+)\s*days?/i);
-    const formulationMatch = trimmed.match(/\b(\d+(?:\.\d+)?%\s*(?:WP|WG|SL|EC|SC|SP|WDG|OD))\b/i);
-    const matched = Boolean(dosageMatch || phiMatch || formulationMatch);
+    const matched = Boolean(labelDosagePerLiter || labelDosagePerAcre || labelPhiDays !== null || formulationMatch);
 
     return {
       tradeName: matched ? (trimmed.split(/\r?\n/)[0]?.slice(0, 60) || "Agrochemical Label") : "Unrecognized Input",
@@ -201,9 +222,9 @@ export class AgriOCREngine {
         ? "Unlisted Agrochemical Formulation (Verify Label)"
         : "No Registered Agrochemical Detected",
       formulation: formulationMatch ? formulationMatch[1].toUpperCase() : "Not detected",
-      recommendedDosagePerLiter: dosageMatch ? dosageMatch[1] : "Not detected on label — do not guess dosage",
-      recommendedDosagePerAcre: "Not detected on label — verify container instructions",
-      preHarvestIntervalDays: phiMatch ? Number.parseInt(phiMatch[1], 10) : null,
+      recommendedDosagePerLiter: labelDosagePerLiter ?? "Not detected on label — do not guess dosage",
+      recommendedDosagePerAcre: labelDosagePerAcre ?? "Not detected on label — verify container instructions",
+      preHarvestIntervalDays: labelPhiDays,
       safetyPrecautions: [
         "Use protective face shield and rubber gloves",
         "Maintain minimum waiting period shown on container before crop harvest",
@@ -211,6 +232,11 @@ export class AgriOCREngine {
       ],
       antidoteNote: "Contact nearest Primary Health Center (PHC) with the container label.",
       matchedFromInput: matched,
+      fieldSources: {
+        dosagePerLiter: labelDosagePerLiter ? "label" : "missing",
+        dosagePerAcre: labelDosagePerAcre ? "label" : "missing",
+        preHarvestIntervalDays: labelPhiDays !== null ? "label" : "missing",
+      },
     };
   }
 

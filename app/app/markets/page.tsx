@@ -5,6 +5,12 @@ import { TrendingUp, TrendingDown, MapPin, IndianRupee, BarChart3, Navigation, F
 import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
 import { resolveUserCoords } from "@/lib/geo";
+import {
+  calculateNetRealisation,
+  compareMandiVsDirectOffer,
+  getBestLabelEligibility,
+  isPriceDataFresh,
+} from "@/lib/mandi-realisation";
 import { toast } from "sonner";
 import { PJS, MRP, shadow } from "@/lib/ds";
 
@@ -23,6 +29,33 @@ export default function MandiPro() {
   const [bestMarket, setBestMarket] = useState<any | null>(null);
   const [netAdvantage, setNetAdvantage] = useState(0);
   const [lastUpdated, setLastUpdated] = useState<string>("");
+  const [dataSource, setDataSource] = useState<string>("reference_apmc_baseline");
+  const [updatedIso, setUpdatedIso] = useState<string>("");
+  const [favCrops, setFavCrops] = useState<string[]>([]);
+
+  // Editable deductions for Net Realisation formula
+  const [loadingPerQtl, setLoadingPerQtl] = useState(40);
+  const [commissionPct, setCommissionPct] = useState(2);
+  const [packagingPerQtl, setPackagingPerQtl] = useState(30);
+  const [otherCostsTotal, setOtherCostsTotal] = useState(100);
+  const [directOfferPerQtl, setDirectOfferPerQtl] = useState(2950);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("agriguard_fav_crops");
+      if (saved) setFavCrops(JSON.parse(saved));
+    } catch {
+      // Ignore storage error
+    }
+  }, []);
+
+  const toggleFavCrop = (c: string) => {
+    setFavCrops(prev => {
+      const next = prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c];
+      try { window.localStorage.setItem("agriguard_fav_crops", JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
 
   const [userCoords, setUserCoords] = useState<{ lat: number; lon: number }>(() => {
     const p = resolveUserCoords(user?.district, user?.state);
@@ -94,7 +127,9 @@ export default function MandiPro() {
         pos => {
           setUserCoords({ lat: pos.coords.latitude, lon: pos.coords.longitude });
         },
-        () => console.log("Using default Nashik Mandi coordinates")
+        () => {
+          // Keep district-resolved fallback coordinates when GPS permission is denied
+        }
       );
     }
   }, []);
@@ -109,6 +144,8 @@ export default function MandiPro() {
         setLiveMarkets(data.markets || []);
         setBestMarket(data.bestMarket || null);
         setNetAdvantage(data.netAdvantage || 0);
+        setDataSource(data.source || "reference_apmc_baseline");
+        setUpdatedIso(data.updatedAt || new Date().toISOString());
         setTickerRates(
           (data.markets || []).slice(0, 5).map((m: any) => ({
             crop,
@@ -201,6 +238,82 @@ export default function MandiPro() {
           </div>
         </div>
       </div>
+
+      {/* Editable Net Realisation & Direct Buyer Comparison Panel */}
+      {activeBest && (() => {
+        const isFresh = isPriceDataFresh(updatedIso, 3);
+        const eligibility = getBestLabelEligibility(dataSource, isFresh);
+        const breakdown = calculateNetRealisation({
+          quintals: qtl,
+          modalPricePerQtl: Number(activeBest.price || 0),
+          transportTotal: Number(activeBest.transportCost || 0),
+          loadingPerQtl,
+          commissionPercent: commissionPct,
+          packagingPerQtl,
+          otherCostsTotal,
+        });
+        const comparison = compareMandiVsDirectOffer(breakdown.netRealisation, qtl, directOfferPerQtl);
+        return (
+          <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, padding: 18, marginBottom: 20, boxShadow: shadow(isDark, 1) }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+              <div>
+                <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 10.5, padding: "2px 8px", borderRadius: 5, background: eligibility.canLabelBest ? "rgba(21,128,61,0.12)" : "rgba(180,83,9,0.12)", color: eligibility.canLabelBest ? "#15803d" : "#b45309", textTransform: "uppercase" }}>
+                  {eligibility.label} · {dataSource === "live_agmarknet" ? "Live AGMARKNET" : "Reference Baseline"}
+                </span>
+                <h3 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 17, color: d.text, margin: "6px 0 0" }}>
+                  Net Realisation Calculator — {activeBest.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => toggleFavCrop(crop)}
+                style={{ padding: "6px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: favCrops.includes(crop) ? "rgba(196,80,26,0.1)" : d.bgAlt, color: favCrops.includes(crop) ? "#c4501a" : d.textSub, fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer" }}
+              >
+                {favCrops.includes(crop) ? `★ Saved ${crop}` : `☆ Save ${crop}`}
+              </button>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 8, marginBottom: 12 }}>
+              <div>
+                <label style={{ fontSize: 10.5, color: d.textMuted, fontFamily: MRP }}>Loading ₹/qtl</label>
+                <input type="number" min={0} value={loadingPerQtl} onChange={e => setLoadingPerQtl(Number(e.target.value) || 0)} style={{ width: "100%", padding: "6px 8px", borderRadius: 7, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontSize: 12.5, boxSizing: "border-box" }} />
+              </div>
+              <div>
+                <label style={{ fontSize: 10.5, color: d.textMuted, fontFamily: MRP }}>Commission %</label>
+                <input type="number" min={0} max={25} step={0.5} value={commissionPct} onChange={e => setCommissionPct(Number(e.target.value) || 0)} style={{ width: "100%", padding: "6px 8px", borderRadius: 7, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontSize: 12.5, boxSizing: "border-box" }} />
+              </div>
+              <div>
+                <label style={{ fontSize: 10.5, color: d.textMuted, fontFamily: MRP }}>Packaging ₹/qtl</label>
+                <input type="number" min={0} value={packagingPerQtl} onChange={e => setPackagingPerQtl(Number(e.target.value) || 0)} style={{ width: "100%", padding: "6px 8px", borderRadius: 7, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontSize: 12.5, boxSizing: "border-box" }} />
+              </div>
+              <div>
+                <label style={{ fontSize: 10.5, color: d.textMuted, fontFamily: MRP }}>Other Costs ₹</label>
+                <input type="number" min={0} value={otherCostsTotal} onChange={e => setOtherCostsTotal(Number(e.target.value) || 0)} style={{ width: "100%", padding: "6px 8px", borderRadius: 7, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontSize: 12.5, boxSizing: "border-box" }} />
+              </div>
+              <div>
+                <label style={{ fontSize: 10.5, color: d.textMuted, fontFamily: MRP }}>Direct Offer ₹/qtl</label>
+                <input type="number" min={0} value={directOfferPerQtl} onChange={e => setDirectOfferPerQtl(Number(e.target.value) || 0)} style={{ width: "100%", padding: "6px 8px", borderRadius: 7, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontSize: 12.5, boxSizing: "border-box" }} />
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, paddingTop: 10, borderTop: `1px solid ${d.border}`, fontSize: 12.5, fontFamily: MRP }}>
+              <div>Sale Value: <strong>₹{breakdown.saleValue.toLocaleString("en-IN")}</strong></div>
+              <div>Total Deductions: <strong style={{ color: "#b91c1c" }}>−₹{breakdown.deductions.totalDeductions.toLocaleString("en-IN")}</strong></div>
+              <div>Net Realisation: <strong style={{ color: "#15803d" }}>₹{breakdown.netRealisation.toLocaleString("en-IN")} (₹{breakdown.netPerQtl}/qtl)</strong></div>
+              <div>
+                vs Direct Offer (₹{comparison.directGrossValue.toLocaleString("en-IN")}):{" "}
+                <strong style={{ color: comparison.betterChannel === "direct_buyer" ? "#15803d" : "#c4501a" }}>
+                  {comparison.betterChannel === "direct_buyer"
+                    ? `Direct +₹${comparison.differenceINR.toLocaleString("en-IN")}`
+                    : comparison.betterChannel === "mandi"
+                      ? `Mandi +₹${Math.abs(comparison.differenceINR).toLocaleString("en-IN")}`
+                      : "Equal"}
+                </strong>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 14, marginBottom: 20 }}>
         {/* Crop Selector Card */}

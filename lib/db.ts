@@ -86,7 +86,7 @@ export interface LocalAccountRecord {
   id: string;
   name: string;
   email: string;
-  role: "farmer" | "buyer" | "expert" | "admin";
+  role: "farmer" | "buyer" | "seller" | "expert" | "admin";
   state?: string;
   joined: string;
 }

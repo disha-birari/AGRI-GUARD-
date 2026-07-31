@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect, type ElementType, type ReactNode } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { useState, useEffect, Suspense, type ElementType, type ReactNode } from "react";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import {
-  LayoutDashboard, Camera, Mic, CloudRain, IndianRupee,
+  LayoutDashboard, Camera, CloudRain, IndianRupee,
   History, Bell, User, LogOut, Menu, X, Sun, Moon,
   Leaf, ChevronDown, ShieldCheck, Settings, Users,
-  ShoppingBag, TrendingDown, Tractor, Droplets, ShieldAlert, FileScan, Plus
+  ShoppingBag, Tractor, Droplets, Plus, MapPin, Sprout, MessageSquare, PackageCheck,
+  Search, Bookmark, Truck, Star, FileText, Store, Package, AlertCircle, ClipboardList
 } from "lucide-react";
 import { useAuth, useTheme, type Role } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
@@ -26,83 +27,163 @@ interface NavGroup {
 
 const FARMER_GROUPS: NavGroup[] = [
   {
-    title: "Overview",
+    title: "Farm Hub",
     items: [
-      { label: "Main Hub",        path: "/app/dashboard",     icon: LayoutDashboard },
-      { label: "Season Report",   path: "/app/history",       icon: History },
-      { label: "Community Radar", path: "/app/notifications", icon: Bell },
+      { label: "Overview",          path: "/app/dashboard",            icon: LayoutDashboard },
+      { label: "My Farms",          path: "/app/dashboard?view=farms", icon: MapPin },
+      { label: "My Crops",          path: "/app/dashboard?view=crops", icon: Sprout },
     ],
   },
   {
-    title: "Diagnostics & AI",
+    title: "Agronomy & Alerts",
     items: [
-      { label: "Digital Doctor",   path: "/app/scanner",      icon: Camera },
-      { label: "OCR Label & Soil", path: "/app/ocr",          icon: FileScan, badge: "OCR" },
-      { label: "Agri-Voice",       path: "/app/voice",        icon: Mic },
-      { label: "Expert Consult",   path: "/app/consultation", icon: Users, badge: "Live" },
+      { label: "Crop Doctor",         path: "/app/scanner",      icon: Camera },
+      { label: "Irrigation & Soil",   path: "/app/irrigation",   icon: Droplets },
+      { label: "Weather & Alerts",    path: "/app/weather",      icon: CloudRain },
+      { label: "Expert Consultation", path: "/app/consultation", icon: Users, badge: "Live" },
     ],
   },
   {
-    title: "Farm Operations",
+    title: "Markets & Services",
     items: [
-      { label: "Smart Drip Ledger", path: "/app/irrigation", icon: Droplets },
-      { label: "Weather Spray",     path: "/app/weather",    icon: CloudRain },
-      { label: "Krishi-Share Rent", path: "/app/machinery",  icon: Tractor },
-      { label: "Crop Loss Claim",   path: "/app/insurance",  icon: ShieldAlert },
+      { label: "Mandi Prices",        path: "/app/markets",   icon: IndianRupee },
+      { label: "Sell Produce",        path: "/marketplace",   icon: ShoppingBag },
+      { label: "My Orders",           path: "/app/direct",    icon: PackageCheck },
+      { label: "Equipment Rental",    path: "/app/machinery", icon: Tractor },
+      { label: "Schemes & Insurance", path: "/app/schemes",   icon: ShieldCheck },
     ],
   },
   {
-    title: "Markets & Trade",
+    title: "Account & Reports",
     items: [
-      { label: "Mandi-Pro",          path: "/app/markets",       icon: IndianRupee },
-      { label: "Kisan-to-Kitchen",   path: "/app/direct",        icon: ShoppingBag },
-      { label: "Glut Early Warning", path: "/app/glut-forecast", icon: TrendingDown },
-    ],
-  },
-  {
-    title: "Account",
-    items: [
-      { label: "My Profile", path: "/app/profile", icon: User },
+      { label: "Messages",           path: "/app/notifications", icon: MessageSquare },
+      { label: "Reports",            path: "/app/history",       icon: History },
+      { label: "Profile & Settings", path: "/app/profile",       icon: User },
     ],
   },
 ];
 
 const BUYER_GROUPS: NavGroup[] = [
   {
-    title: "Direct Marketplace",
+    title: "Procurement",
     items: [
-      { label: "Kisan-to-Kitchen", path: "/app/direct",        icon: ShoppingBag },
-      { label: "Community Radar",  path: "/app/notifications", icon: Bell },
-      { label: "My Profile",       path: "/app/profile",       icon: User },
+      { label: "Overview",        path: "/buyer/dashboard",                 icon: LayoutDashboard },
+      { label: "Find Produce",    path: "/buyer/dashboard?tab=marketplace", icon: Search },
+      { label: "Saved Listings",  path: "/buyer/dashboard?tab=saved",       icon: Bookmark },
+      { label: "My RFQs",         path: "/buyer/dashboard?tab=rfqs",        icon: FileText },
+      { label: "Quotations",      path: "/buyer/dashboard?tab=quotes",      icon: Users },
+    ],
+  },
+  {
+    title: "Orders & Logistics",
+    items: [
+      { label: "Orders",              path: "/buyer/dashboard?tab=contracts",   icon: PackageCheck },
+      { label: "Suppliers",           path: "/marketplace",                     icon: ShoppingBag },
+      { label: "Delivery Tracking",   path: "/buyer/dashboard?tab=tracking",    icon: Truck },
+      { label: "Invoices & Payments", path: "/buyer/dashboard?tab=settlements", icon: IndianRupee },
+    ],
+  },
+  {
+    title: "Account",
+    items: [
+      { label: "Messages",         path: "/app/notifications",          icon: MessageSquare },
+      { label: "Reviews",          path: "/buyer/dashboard?tab=reviews",icon: Star },
+      { label: "Business Profile", path: "/app/verification",           icon: ShieldCheck },
+    ],
+  },
+];
+
+const SELLER_GROUPS: NavGroup[] = [
+  {
+    title: "Storefront",
+    items: [
+      { label: "Overview",    path: "/seller/dashboard",                  icon: LayoutDashboard },
+      { label: "My Store",    path: "/seller/dashboard?tab=store",        icon: Store },
+      { label: "Add Product", path: "/seller/dashboard?tab=add-product",  icon: Plus },
+      { label: "Inventory",   path: "/seller/dashboard?tab=inventory",    icon: Package },
+    ],
+  },
+  {
+    title: "Sales & Fulfilment",
+    items: [
+      { label: "Orders",          path: "/seller/dashboard?tab=orders",     icon: PackageCheck },
+      { label: "Buyer Enquiries", path: "/seller/dashboard?tab=enquiries",  icon: MessageSquare },
+      { label: "Quotations",      path: "/seller/dashboard?tab=quotations", icon: FileText },
+      { label: "Delivery",        path: "/seller/dashboard?tab=delivery",   icon: Truck },
+      { label: "Payments",        path: "/seller/dashboard?tab=payments",   icon: IndianRupee },
+    ],
+  },
+  {
+    title: "Trust & Account",
+    items: [
+      { label: "Reviews",           path: "/seller/dashboard?tab=reviews",  icon: Star },
+      { label: "Verification",      path: "/app/verification",              icon: ShieldCheck },
+      { label: "Business Settings", path: "/seller/dashboard?tab=settings", icon: Settings },
     ],
   },
 ];
 
 const EXPERT_GROUPS: NavGroup[] = [
   {
-    title: "Agronomist Queue",
+    title: "Cases & Review",
     items: [
-      { label: "Dashboard",        path: "/expert/dashboard?tab=reviews", icon: LayoutDashboard },
-      { label: "Review Scans",     path: "/expert/dashboard?tab=reviews", icon: ShieldCheck },
-      { label: "Live Farmer Chat", path: "/expert/dashboard?tab=chats",   icon: Users },
+      { label: "Overview",         path: "/expert/dashboard",               icon: LayoutDashboard },
+      { label: "New Cases",        path: "/expert/dashboard?tab=new-cases", icon: AlertCircle },
+      { label: "Assigned Cases",   path: "/expert/dashboard?tab=assigned",  icon: ClipboardList },
+      { label: "Diagnosis Review", path: "/expert/dashboard?tab=reviews",   icon: ShieldCheck },
+    ],
+  },
+  {
+    title: "Farmer Care",
+    items: [
+      { label: "Farmer Messages",  path: "/expert/dashboard?tab=chats",      icon: MessageSquare },
+      { label: "Advisory Library", path: "/expert/dashboard?tab=library",    icon: FileText },
+      { label: "Follow-ups",       path: "/expert/dashboard?tab=follow-ups", icon: History },
+    ],
+  },
+  {
+    title: "Account",
+    items: [
+      { label: "My Credentials", path: "/app/verification",                 icon: ShieldCheck },
+      { label: "Performance",    path: "/expert/dashboard?tab=performance", icon: Star },
     ],
   },
 ];
 
 const ADMIN_GROUPS: NavGroup[] = [
   {
-    title: "Operations",
+    title: "Platform",
     items: [
-      { label: "Dashboard", path: "/admin/dashboard?section=overview",  icon: LayoutDashboard },
-      { label: "Users",     path: "/admin/dashboard?section=users",     icon: Users },
-      { label: "Analytics", path: "/admin/dashboard?section=analytics", icon: Settings },
+      { label: "Overview",      path: "/admin/dashboard?section=overview", icon: LayoutDashboard },
+      { label: "Users & Roles", path: "/admin/dashboard?section=users",    icon: Users },
+      { label: "Verification",  path: "/admin/verifications",              icon: ShieldCheck },
+    ],
+  },
+  {
+    title: "Marketplace & Ops",
+    items: [
+      { label: "Listings", path: "/admin/operations?tab=listings", icon: ShoppingBag },
+      { label: "Orders",   path: "/admin/operations?tab=orders",   icon: PackageCheck },
+      { label: "Payments", path: "/admin/operations?tab=payments", icon: IndianRupee },
+      { label: "Disputes", path: "/admin/operations?tab=disputes", icon: AlertCircle },
+      { label: "Experts",  path: "/admin/operations?tab=experts",  icon: Users },
+    ],
+  },
+  {
+    title: "Quality & Governance",
+    items: [
+      { label: "AI Quality",        path: "/admin/operations?tab=ai-quality",  icon: Camera },
+      { label: "Market Data",       path: "/admin/operations?tab=market-data", icon: FileText },
+      { label: "Reports",           path: "/admin/dashboard?section=analytics",icon: History },
+      { label: "Platform Settings", path: "/admin/operations?tab=settings",    icon: Settings },
+      { label: "Audit Logs",        path: "/admin/operations?tab=audit-logs",  icon: ClipboardList },
     ],
   },
 ];
 
 const LANGS: UILang[] = ["English", "हिंदी", "தமிழ்", "తెలుగు", "मराठी"];
 
-export default function AppLayout({
+function AppLayoutInner({
   children,
   allowedRoles,
 }: {
@@ -113,6 +194,7 @@ export default function AppLayout({
   const { isDark, toggle, d, uiLang, setUiLang, t } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
 
@@ -126,8 +208,10 @@ export default function AppLayout({
           : user.role === "admin"
             ? "/admin/dashboard"
             : user.role === "buyer"
-              ? "/app/direct"
-              : "/app/dashboard";
+              ? "/buyer/dashboard"
+              : user.role === "seller"
+                ? "/seller/dashboard"
+                : "/app/dashboard";
       router.push(fallback);
     }
   }, [loading, user, allowedRoles, router]);
@@ -143,13 +227,35 @@ export default function AppLayout({
   const groups =
     user.role === "expert" ? EXPERT_GROUPS :
     user.role === "admin"  ? ADMIN_GROUPS  :
-    user.role === "buyer"  ? BUYER_GROUPS  : FARMER_GROUPS;
+    user.role === "buyer"  ? BUYER_GROUPS  :
+    user.role === "seller" ? SELLER_GROUPS : FARMER_GROUPS;
+
+  const isItemActive = (itemPath: string) => {
+    const [base, queryStr] = itemPath.split("?");
+    if (queryStr) {
+      if (pathname !== base) return false;
+      const itemParams = new URLSearchParams(queryStr);
+      for (const [k, v] of itemParams.entries()) {
+        if (searchParams.get(k) !== v) return false;
+      }
+      return true;
+    }
+    const activeTab = searchParams.get("tab") || searchParams.get("view") || searchParams.get("section");
+    if (pathname === base) {
+      return !activeTab || activeTab === "overview";
+    }
+    const isDashboardRoot =
+      base === "/app/dashboard" ||
+      base === "/buyer/dashboard" ||
+      base === "/seller/dashboard" ||
+      base === "/expert/dashboard" ||
+      base === "/admin/dashboard" ||
+      base === "/admin/operations";
+    return !isDashboardRoot && pathname.startsWith(base);
+  };
 
   const allItems = groups.flatMap(g => g.items);
-  const currentNavItem = allItems.find(item => {
-    const base = item.path.split("?")[0];
-    return pathname === base || (base !== "/app/dashboard" && base !== "/expert/dashboard" && base !== "/admin/dashboard" && pathname.startsWith(base));
-  });
+  const currentNavItem = allItems.find(item => isItemActive(item.path));
   const currentTitle = currentNavItem ? t(currentNavItem.label) : "AgriGuard";
 
   const handleLogout = () => {
@@ -176,7 +282,7 @@ export default function AppLayout({
               AgriGuard
             </p>
             <p style={{ fontFamily: MRP, fontSize: 10.5, fontWeight: 600, color: "#8b978e", margin: "2px 0 0", textTransform: "uppercase", letterSpacing: "0.06em" }}>
-              {t(user.role === "expert" ? "Expert Portal" : user.role === "admin" ? "Admin Panel" : user.role === "buyer" ? "Buyer Portal" : "Farmer Portal")}
+              {t(user.role === "expert" ? "Expert Portal" : user.role === "admin" ? "Admin Panel" : user.role === "buyer" ? "Buyer Portal" : user.role === "seller" ? "Seller Portal" : "Farmer Portal")}
             </p>
           </div>
         </button>
@@ -190,8 +296,7 @@ export default function AppLayout({
               {group.title}
             </p>
             {group.items.map((item) => {
-              const itemBasePath = item.path.split("?")[0];
-              const active = pathname === itemBasePath || (itemBasePath !== "/app/dashboard" && itemBasePath !== "/expert/dashboard" && itemBasePath !== "/admin/dashboard" && pathname.startsWith(itemBasePath));
+              const active = isItemActive(item.path);
               return (
                 <button
                   key={item.path + item.label}
@@ -382,5 +487,19 @@ export default function AppLayout({
         </main>
       </div>
     </div>
+  );
+}
+
+export default function AppLayout({
+  children,
+  allowedRoles,
+}: {
+  children: ReactNode;
+  allowedRoles?: Role[];
+}) {
+  return (
+    <Suspense fallback={<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14 }}>Loading AgriGuard workspace…</div>}>
+      <AppLayoutInner allowedRoles={allowedRoles}>{children}</AppLayoutInner>
+    </Suspense>
   );
 }

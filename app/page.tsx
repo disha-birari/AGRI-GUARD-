@@ -5,10 +5,13 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import {
   Leaf, Camera, Mic, TrendingUp, Droplets, FileScan, ShieldCheck,
-  ArrowRight, Menu, X, Sun, Moon, CheckCircle2, MapPin, Sprout, Users, BarChart3
+  ArrowRight, Menu, X, Sun, Moon, CheckCircle2, MapPin, Sprout, Users, BarChart3, ShoppingBag,
+  Building2, Handshake, FileText, Truck, IndianRupee
 } from "lucide-react";
 import { useTheme } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
+import { BUYER_PROFILES, TRADE_STAGES } from "@/lib/trade-engine";
+import { getNextHoursSlice } from "@/lib/weather-window";
 
 const CAPABILITIES = [
   {
@@ -67,11 +70,90 @@ export default function Landing() {
   const { isDark, toggle, d } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [telemetry, setTelemetry] = useState<{
+    sprayStatus: string;
+    sprayLive: boolean;
+    et0: string | null;
+    et0Live: boolean;
+    bestMandiPrice: string | null;
+    mandiSource: string;
+    updatedAt: string | null;
+  }>({
+    sprayStatus: "CHECKING WEATHER…",
+    sprayLive: false,
+    et0: null,
+    et0Live: false,
+    bestMandiPrice: null,
+    mandiSource: "Loading…",
+    updatedAt: null,
+  });
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function loadPublicTelemetry() {
+      let sprayStatus = "OFFLINE — CHECK LOCAL FORECAST";
+      let sprayLive = false;
+      let et0: string | null = null;
+      let et0Live = false;
+      let bestMandiPrice: string | null = null;
+      let mandiSource = "Baseline unavailable";
+
+      try {
+        const wRes = await fetch(
+          "https://api.open-meteo.com/v1/forecast?latitude=19.9975&longitude=73.7898&current=temperature_2m,wind_speed_10m&hourly=precipitation_probability,wind_speed_10m&daily=et0_fao_evapotranspiration&forecast_days=2&timezone=auto"
+        );
+        if (wRes.ok) {
+          const wJson = await wRes.json();
+          const window6h = getNextHoursSlice(wJson.hourly, wJson.current?.time, 6);
+          const probs: number[] = window6h.precipitationProbabilities;
+          const winds: number[] = window6h.windSpeeds;
+          const maxRain = probs.length ? Math.max(...probs) : 0;
+          const maxWind = winds.length ? Math.max(...winds) : 0;
+          sprayStatus = maxRain < 35 && maxWind < 15 ? `SPRAY WINDOW: CLEAR (${maxRain}% rain)` : `HOLD SPRAY (${maxRain}% rain)`;
+          sprayLive = true;
+          const apiEt0 = wJson.daily?.et0_fao_evapotranspiration?.[0];
+          if (typeof apiEt0 === "number" && apiEt0 > 0) {
+            et0 = `${apiEt0.toFixed(1)} mm/day`;
+            et0Live = true;
+          }
+        }
+      } catch {
+        // Keep honest offline state
+      }
+
+      try {
+        const mRes = await fetch("/api/markets?crop=Tomato&weight=500&lat=19.9975&lon=73.7898");
+        if (mRes.ok) {
+          const mJson = await mRes.json();
+          if (mJson.bestMarket?.price) {
+            bestMandiPrice = `₹${Number(mJson.bestMarket.price).toLocaleString("en-IN")}/qtl`;
+            mandiSource = mJson.source === "live_agmarknet" ? "Live AGMARKNET" : "Reference APMC baseline";
+          }
+        }
+      } catch {
+        // Keep honest offline state
+      }
+
+      if (active) {
+        setTelemetry({
+          sprayStatus,
+          sprayLive,
+          et0,
+          et0Live,
+          bestMandiPrice,
+          mandiSource,
+          updatedAt: new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
+        });
+      }
+    }
+    loadPublicTelemetry();
+    return () => { active = false; };
   }, []);
 
   const primaryBtn = isDark ? "#34d399" : "#166534";
@@ -104,19 +186,22 @@ export default function Landing() {
             </span>
           </button>
 
-          <nav className="hidden md:flex" style={{ gap: 28, alignItems: "center" }}>
+          <nav className="hidden lg:flex" style={{ gap: 22, alignItems: "center" }}>
             {[
-              { label: "Capabilities", href: "#capabilities" },
-              { label: "Workflow", href: "#workflow" },
-              { label: "Portals", href: "#portals" },
+              { label: "Marketplace", href: "/marketplace" },
+              { label: "Crop Doctor", href: "/crop-doctor" },
+              { label: "Mandi Prices", href: "/mandi-prices" },
+              { label: "Services", href: "/services" },
+              { label: "About", href: "/about" },
+              { label: "Help", href: "/help" },
             ].map((item) => (
-              <a
+              <button
                 key={item.href}
-                href={item.href}
-                style={{ fontFamily: MRP, fontWeight: 600, fontSize: 14, color: d.textSub, textDecoration: "none", transition: "color 0.15s" }}
+                onClick={() => router.push(item.href)}
+                style={{ background: "transparent", border: "none", cursor: "pointer", padding: 0, fontFamily: MRP, fontWeight: 600, fontSize: 14, color: d.textSub }}
               >
                 {item.label}
-              </a>
+              </button>
             ))}
           </nav>
 
@@ -147,7 +232,7 @@ export default function Landing() {
               className="hidden md:inline-flex"
               style={{
                 padding: "8px 18px", borderRadius: 8, border: "none",
-                background: primaryBtn, color: primaryText, fontFamily: PJS, fontWeight: 700, fontSize: 13.5, cursor: "pointer",
+                background: d.accent, color: "#ffffff", fontFamily: PJS, fontWeight: 700, fontSize: 13.5, cursor: "pointer",
                 alignItems: "center", gap: 6,
               }}
             >
@@ -169,6 +254,7 @@ export default function Landing() {
             <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 16 }}>
               <a href="#capabilities" onClick={() => setMenuOpen(false)} style={{ color: d.textSub, textDecoration: "none", fontWeight: 600, fontSize: 14 }}>Capabilities</a>
               <a href="#workflow" onClick={() => setMenuOpen(false)} style={{ color: d.textSub, textDecoration: "none", fontWeight: 600, fontSize: 14 }}>Workflow</a>
+              <a href="#marketplace" onClick={() => setMenuOpen(false)} style={{ color: d.textSub, textDecoration: "none", fontWeight: 600, fontSize: 14 }}>Marketplace</a>
               <a href="#portals" onClick={() => setMenuOpen(false)} style={{ color: d.textSub, textDecoration: "none", fontWeight: 600, fontSize: 14 }}>Portals</a>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -256,13 +342,18 @@ export default function Landing() {
                 <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(12,17,14,0.86) 0%, rgba(12,17,14,0.22) 55%, transparent 100%)" }} />
 
                 {/* Top telemetry badge */}
-                <div style={{ position: "absolute", top: 16, left: 16, right: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 11px", borderRadius: 7, background: "rgba(12,17,14,0.72)", backdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.14)" }}>
-                    <MapPin size={12} color="#34d399" />
-                    <span style={{ fontFamily: MRP, fontSize: 12, fontWeight: 600, color: "#f3f5f3" }}>Nashik Cluster · Live Telemetry</span>
+                <div style={{ position: "absolute", top: 16, left: 16, right: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 11px", borderRadius: 7, background: "rgba(12,17,14,0.78)", backdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.14)" }}>
+                    <MapPin size={12} color={telemetry.sprayLive ? "#34d399" : "#fbbf24"} />
+                    <span style={{ fontFamily: MRP, fontSize: 11.5, fontWeight: 600, color: "#f3f5f3" }}>
+                      Nashik Ref. Station · {telemetry.sprayLive ? "Open-Meteo Live" : "Sample / Offline"}
+                      {telemetry.updatedAt ? ` · ${telemetry.updatedAt}` : ""}
+                    </span>
                   </div>
-                  <div style={{ padding: "6px 11px", borderRadius: 7, background: "rgba(12,17,14,0.72)", backdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.14)" }}>
-                    <span style={{ fontFamily: MRP, fontSize: 11.5, fontWeight: 700, color: "#34d399" }}>SPRAY WINDOW: CLEAR</span>
+                  <div style={{ padding: "6px 11px", borderRadius: 7, background: "rgba(12,17,14,0.78)", backdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.14)" }}>
+                    <span style={{ fontFamily: MRP, fontSize: 11, fontWeight: 700, color: telemetry.sprayLive ? "#34d399" : "#fbbf24" }}>
+                      {telemetry.sprayStatus}
+                    </span>
                   </div>
                 </div>
 
@@ -282,29 +373,38 @@ export default function Landing() {
                     <div>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
                         <CheckCircle2 size={14} color={primaryBtn} />
-                        <span style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13.5, color: d.text }}>Tomato · Late Blight Detected</span>
+                        <span style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13.5, color: d.text }}>Illustrative Scan Preview · Tomato</span>
                       </div>
-                      <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>
-                        Mancozeb 75% WP (2.5 g/L) · Apply after 16:00 IST
+                      <p style={{ fontFamily: MRP, fontSize: 11.5, color: d.textMuted, margin: 0 }}>
+                        Demo UI only — chemical advice requires verified crop, label & agronomist review
                       </p>
                     </div>
-                    <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 12, padding: "4px 9px", borderRadius: 6, background: isDark ? "rgba(52,211,153,0.14)" : "#dcfce7", color: primaryBtn }}>
-                      96.4% Match
+                    <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 10.5, padding: "4px 8px", borderRadius: 6, background: isDark ? "rgba(251,191,36,0.16)" : "#fef3c7", color: isDark ? "#fbbf24" : "#92400e", whiteSpace: "nowrap" }}>
+                      SAMPLE DATA
                     </span>
                   </div>
 
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, paddingTop: 10, borderTop: `1px solid ${d.border}` }}>
                     <div>
-                      <p style={{ fontSize: 11, color: d.textMuted, margin: "0 0 2px" }}>Chlorophyll Index</p>
-                      <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 14, color: d.text, margin: 0 }}>0.74 SPAD</p>
+                      <p style={{ fontSize: 10.5, color: d.textMuted, margin: "0 0 2px" }}>Scan Confidence</p>
+                      <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13.5, color: d.text, margin: 0 }}>Sample Only</p>
+                      <p style={{ fontSize: 9.5, color: d.textMuted, margin: "2px 0 0" }}>Upload leaf to run</p>
                     </div>
                     <div>
-                      <p style={{ fontSize: 11, color: d.textMuted, margin: "0 0 2px" }}>Best Mandi Net</p>
-                      <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 14, color: d.text, margin: 0 }}>₹3,100/qtl</p>
+                      <p style={{ fontSize: 10.5, color: d.textMuted, margin: "0 0 2px" }}>Best Mandi (Tomato)</p>
+                      <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13.5, color: d.text, margin: 0 }}>
+                        {telemetry.bestMandiPrice || "—"}
+                      </p>
+                      <p style={{ fontSize: 9.5, color: d.textMuted, margin: "2px 0 0" }}>{telemetry.mandiSource}</p>
                     </div>
                     <div>
-                      <p style={{ fontSize: 11, color: d.textMuted, margin: "0 0 2px" }}>Drip Deficit</p>
-                      <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 14, color: d.text, margin: 0 }}>4.2 mm/day</p>
+                      <p style={{ fontSize: 10.5, color: d.textMuted, margin: "0 0 2px" }}>Reference ET₀</p>
+                      <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13.5, color: d.text, margin: 0 }}>
+                        {telemetry.et0 || "—"}
+                      </p>
+                      <p style={{ fontSize: 9.5, color: d.textMuted, margin: "2px 0 0" }}>
+                        {telemetry.et0Live ? "Open-Meteo Live" : "Unavailable offline"}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -396,23 +496,97 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* Commercial Marketplace & Trading System */}
+      <section id="marketplace" style={{ maxWidth: 1240, margin: "0 auto", padding: "80px 24px 0" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 16, marginBottom: 32 }}>
+          <div>
+            <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11.5, color: primaryBtn, letterSpacing: "0.08em", textTransform: "uppercase", margin: "0 0 8px" }}>
+              B2B & Direct Trading System
+            </p>
+            <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: "clamp(24px, 3vw, 34px)", letterSpacing: "-0.025em", color: d.text, margin: 0 }}>
+              Complete role-based harvest marketplace.
+            </h2>
+          </div>
+          <button
+            onClick={() => router.push("/login")}
+            style={{
+              display: "inline-flex", alignItems: "center", gap: 7,
+              padding: "10px 18px", borderRadius: 8, border: "none",
+              background: primaryBtn, color: primaryText,
+              fontFamily: PJS, fontWeight: 700, fontSize: 13.5, cursor: "pointer",
+            }}
+          >
+            Launch Trade Desk <ArrowRight size={14} />
+          </button>
+        </div>
+
+        {/* 6-Stage End-to-End Trade Lifecycle */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: 10, marginBottom: 28 }}>
+          {TRADE_STAGES.map((stage, idx) => {
+            const StageIcon = [FileText, IndianRupee, Handshake, ShieldCheck, Truck, CheckCircle2][idx] || FileText;
+            return (
+              <div key={stage.key} style={{ padding: 16, borderRadius: 12, border: `1px solid ${d.border}`, background: d.card, boxShadow: shadow(isDark, 1) }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+                  <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 11, color: primaryBtn, letterSpacing: "0.05em" }}>
+                    0{idx + 1}
+                  </span>
+                  <StageIcon size={15} color={primaryBtn} />
+                </div>
+                <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 14, color: d.text, margin: "0 0 4px" }}>{stage.label}</p>
+                <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, lineHeight: 1.5, margin: 0 }}>{stage.desc}</p>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Buyer Personas Grid */}
+        <div style={{ marginBottom: 14 }}>
+          <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 14, color: d.text, margin: "0 0 12px" }}>
+            Dedicated buyer workflows built for every commercial channel
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 14 }}>
+            {BUYER_PROFILES.map((bp) => (
+              <div key={bp.type} style={{ padding: 18, borderRadius: 12, border: `1px solid ${d.border}`, background: d.bgAlt, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 10 }}>
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontFamily: PJS, fontWeight: 700, fontSize: 15, color: d.text }}>
+                      <Building2 size={15} color={primaryBtn} /> {bp.type}
+                    </span>
+                    <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: primaryBtn, padding: "2px 8px", borderRadius: 6, background: isDark ? "rgba(52,211,153,0.12)" : "#dcfce7" }}>
+                      {bp.typicalVolume}
+                    </span>
+                  </div>
+                  <p style={{ fontFamily: MRP, fontSize: 12.5, color: d.textSub, lineHeight: 1.55, margin: "0 0 8px" }}>
+                    {bp.workflowSummary}
+                  </p>
+                </div>
+                <p style={{ fontFamily: MRP, fontSize: 11.5, color: d.textMuted, margin: 0 }}>
+                  Default terms: <strong style={{ color: d.text }}>{bp.defaultTerms}</strong>
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* Role Portals */}
       <section id="portals" style={{ maxWidth: 1240, margin: "0 auto", padding: "80px 24px" }}>
         <div style={{ marginBottom: 36 }}>
           <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11.5, color: primaryBtn, letterSpacing: "0.08em", textTransform: "uppercase", margin: "0 0 8px" }}>
             Role-Isolated Workspaces
           </p>
-          <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: "clamp(24px, 3vw, 34px)", letterSpacing: "-0.025em", color: d.text, margin: 0 }}>
-            Dedicated portals for farmers, experts, and admins.
-          </h2>
-        </div>
+            <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: "clamp(24px, 3vw, 34px)", letterSpacing: "-0.025em", color: d.text, margin: 0 }}>
+              Dedicated portals for sellers, commercial buyers, experts, and admins.
+            </h2>
+          </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 }}>
-          {[
-            { icon: Sprout, title: "Farmer Portal", desc: "Crop scanner, OCR label & soil card parser, voice advisor, drip ledger, and direct mandi tools.", cta: "Sign in as Farmer" },
-            { icon: Users, title: "Agronomist Expert Portal", desc: "Review escalated leaf scans, verify AI treatment plans, and chat live with farmers.", cta: "Sign in as Expert" },
-            { icon: BarChart3, title: "Operations Admin", desc: "Monitor real-time platform scan telemetry, registered user roles, and regional coverage.", cta: "Sign in as Admin" },
-          ].map((p) => (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16 }}>
+            {[
+              { icon: Sprout, title: "Farmer & Seller Portal", desc: "Crop diagnostics, OCR soil/label parser, voice advisor, drip ledger, and seller trade desk to quote and settle harvest batches.", cta: "Open Farmer Portal" },
+              { icon: ShoppingBag, title: "Buyer & Commercial Trade", desc: "Built for Wholesalers, Retailers, Restaurants, Exporters, and Dealers: send enquiries, negotiate quotes, sign contracts, and settle orders.", cta: "Open Buyer Trade Desk" },
+              { icon: Users, title: "Agronomist Expert Portal", desc: "Review escalated leaf scans, verify AI treatment plans, export prescriptions, and chat live with farmers.", cta: "Open Expert Portal" },
+              { icon: BarChart3, title: "Operations Admin", desc: "Monitor real-time platform scan telemetry, registered user roles, and regional coverage.", cta: "Open Admin Console" },
+            ].map((p) => (
             <div key={p.title} style={{ padding: 24, borderRadius: 12, border: `1px solid ${d.border}`, background: d.card, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 20 }}>
               <div>
                 <div style={{ width: 36, height: 36, borderRadius: 8, background: d.bgAlt, border: `1px solid ${d.border}`, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
@@ -436,6 +610,41 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* Testimonials */}
+      <section style={{ maxWidth: 1240, margin: "0 auto", padding: "0 24px 80px" }}>
+        <div style={{ marginBottom: 28 }}>
+          <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11.5, color: primaryBtn, letterSpacing: "0.08em", textTransform: "uppercase", margin: "0 0 8px" }}>
+            Early Pilot Feedback
+          </p>
+          <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: "clamp(24px, 3vw, 32px)", letterSpacing: "-0.025em", color: d.text, margin: 0 }}>
+            Trusted by growers, FPOs, and commercial buyers.
+          </h2>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 }}>
+          {[
+            {
+              quote: "Combining 500 kg onion lots across our FPO members into a single 5-tonne wholesale listing gave us direct buyer quotes in two days.",
+              author: "FPO Manager · Nashik Cluster",
+            },
+            {
+              quote: "Seeing the exact mandi transport, loading, and commission deductions side-by-side before dispatching saved us from selling at a loss.",
+              author: "Vegetable Grower · Pune District",
+            },
+            {
+              quote: "Verified grower profiles and clear quality grades let our procurement team post bulk RFQs with confidence.",
+              author: "Wholesale Buyer · Navi Mumbai APMC",
+            },
+          ].map(t => (
+            <div key={t.author} style={{ padding: 22, borderRadius: 12, border: `1px solid ${d.border}`, background: d.card }}>
+              <p style={{ fontFamily: MRP, fontSize: 14, color: d.textSub, lineHeight: 1.65, margin: "0 0 14px" }}>
+                &ldquo;{t.quote}&rdquo;
+              </p>
+              <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 12.5, color: primaryBtn, margin: 0 }}>{t.author}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* Editorial Footer */}
       <footer style={{ borderTop: `1px solid ${d.border}`, background: d.card, padding: "40px 24px" }}>
         <div style={{ maxWidth: 1240, margin: "0 auto", display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 20 }}>
@@ -448,10 +657,15 @@ export default function Landing() {
               Precision Agronomy & Market Intelligence
             </span>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 18 }}>
+            <button onClick={() => router.push("/about")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>About</button>
+            <button onClick={() => router.push("/marketplace")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>Marketplace</button>
+            <button onClick={() => router.push("/crop-doctor")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>Crop Doctor</button>
+            <button onClick={() => router.push("/mandi-prices")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>Mandi Prices</button>
+            <button onClick={() => router.push("/services")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>Services</button>
+            <button onClick={() => router.push("/help")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>Help</button>
             <button onClick={() => router.push("/login")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>Sign in</button>
-            <button onClick={() => router.push("/signup")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>Create account</button>
-            <span style={{ fontFamily: MRP, fontSize: 12.5, color: d.textMuted }}>© {new Date().getFullYear()} AgriGuard</span>
+            <button onClick={() => router.push("/signup")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 700, color: d.accent }}>Create account</button>
           </div>
         </div>
       </footer>

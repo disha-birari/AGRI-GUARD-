@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { enforceRateLimit } from "@/lib/rate-limit";
+import { requireServerAuth } from "@/lib/server-auth";
+import { parseJsonBody, scanRequestSchema } from "@/lib/api-schemas";
 import { foliarMLClassifier } from "@/lib/ml-classifier";
-import { ragEngine } from "@/lib/rag-engine";
 import { cleanJsonResponse, generateGeminiContent, resolveImageData } from "@/lib/gemini";
 
 function buildNonLeafResponse(cropHint: string, mlFeatures: any, source: string) {
@@ -26,11 +28,17 @@ function buildNonLeafResponse(cropHint: string, mlFeatures: any, source: string)
 }
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, { scope: "scan", limit: 15, windowMs: 60_000 });
+  if (limited) return limited;
+  const auth = await requireServerAuth(req);
+  if (!auth.ok) return auth.response;
   let cropHint = "Crop";
   let mlFeatures: any = null;
   let hasPixelMetrics = false;
   try {
-    const body = await req.json();
+    const parsed = await parseJsonBody(req, scanRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data as Record<string, any>;
     const { image, pixelMetrics } = body;
     cropHint = body.cropHint || "Crop";
     if (!image || typeof image !== "string") {
@@ -72,36 +80,29 @@ export async function POST(req: NextRequest) {
         return buildNonLeafResponse(cropHint, mlFeatures, "pixel_rgb_hsv");
       }
 
-      // Local ICAR RAG Grounded Diagnosis using real pixel metrics
-      const ragMatch = ragEngine.query(`${cropHint} ${mlFeatures.predictedCondition}`);
-      const fallbackRecord = ragMatch.bestMatch;
-
+      // Pixel-only screening CANNOT confirm a pathogen or justify chemical pesticide advice.
+      // Return screening metrics and escalate to Vision AI or an agronomist expert.
       return NextResponse.json({
         crop: cropHint,
         disease: mlFeatures.predictedCondition,
-        confidence: mlFeatures.confidenceScore,
+        confidence: 0,
         severity: mlFeatures.estimatedSeverity,
-        desc: `Computer Vision ML (pixel_rgb_hsv) measured ${mlFeatures.necrosisSpotRatio}% necrotic lesions, ${mlFeatures.chlorosisYellowIndex ?? 0}% chlorosis, and ${mlFeatures.chlorophyllIndex}% chlorophyll index.`,
-        timeWindow: "Act within 24-48 hours",
-        organicTreatments: fallbackRecord?.organicRemedies || [
-          "Spray 5% Dashaparni Ark or Neem oil (5ml/L)",
-          "Apply Trichoderma viride @ 5g/L water in morning hours"
-        ],
-        chemicalTreatments: fallbackRecord?.chemicalRemedies || [
-          "Mancozeb 75% WP @ 2.5 g/L as contact fungicide",
-          "Metalaxyl 8% + Mancozeb 64% WP @ 2.0 g/L"
-        ],
-        treatments: fallbackRecord?.chemicalRemedies || [
-          "Mancozeb 75% WP @ 2.5 g/L (Contact)",
-          "Trichoderma viride @ 5g/L (Bio)"
-        ],
+        isDiagnostic: false,
+        requiresExpertReview: true,
+        escalateToExpert: true,
+        suggestedRoute: "/app/consultation",
+        desc: `Pixel screening (pixel_rgb_hsv) measured ${mlFeatures.necrosisSpotRatio}% dark/necrotic pixels, ${mlFeatures.chlorosisYellowIndex ?? 0}% yellowing, and ${mlFeatures.chlorophyllIndex}% greenness. Color ratios alone cannot confirm a disease or justify chemical sprays—please verify with Vision AI or a certified agronomist.`,
+        timeWindow: "Verify before spraying",
+        organicTreatments: [],
+        chemicalTreatments: [],
+        treatments: [],
         mlMetrics: {
           chlorophyllIndex: mlFeatures.chlorophyllIndex,
           chlorosisYellowIndex: mlFeatures.chlorosisYellowIndex,
           necrosisSpotRatio: mlFeatures.necrosisSpotRatio,
           foliageCoveragePercent: mlFeatures.foliageCoveragePercent,
           isLeafLike: mlFeatures.isLeafLike,
-          source: "pixel_rgb_hsv"
+          source: "pixel_screening_only"
         }
       });
     }
@@ -194,27 +195,29 @@ export async function POST(req: NextRequest) {
       return buildNonLeafResponse(cropHint, mlFeatures, "local_icar_rag_fallback");
     }
 
-    const condition = mlFeatures.predictedCondition || "Foliar Stress";
-    const ragMatch = ragEngine.query(`${cropHint} ${condition}`);
-    const record = ragMatch.bestMatch;
+    const condition = mlFeatures.predictedCondition || "Unverified Foliage Signal (Requires Expert Review)";
 
     return NextResponse.json({
       crop: cropHint,
       disease: condition,
-      confidence: mlFeatures.confidenceScore,
+      confidence: 0,
       severity: mlFeatures.estimatedSeverity,
-      desc: `Local pixel analysis measured ${mlFeatures.necrosisSpotRatio}% necrotic lesions, ${mlFeatures.chlorosisYellowIndex ?? 0}% chlorosis, and ${mlFeatures.chlorophyllIndex}% chlorophyll index.`,
-      timeWindow: "Act within 24-48 hours",
-      organicTreatments: record?.organicRemedies || ["Spray Trichoderma viride @ 5g/L", "Apply Neem oil 5ml/L"],
-      chemicalTreatments: record?.chemicalRemedies || ["Mancozeb 75% WP @ 2.5 g/L"],
-      treatments: record?.chemicalRemedies || ["Mancozeb 75% WP @ 2.5 g/L", "Trichoderma viride @ 5g/L"],
+      isDiagnostic: false,
+      requiresExpertReview: true,
+      escalateToExpert: true,
+      suggestedRoute: "/app/consultation",
+      desc: `Vision AI was unavailable. Pixel screening measured ${mlFeatures.necrosisSpotRatio}% dark/necrotic pixels, ${mlFeatures.chlorosisYellowIndex ?? 0}% yellowing, and ${mlFeatures.chlorophyllIndex}% greenness. No chemical treatment is recommended without verified diagnosis.`,
+      timeWindow: "Verify before spraying",
+      organicTreatments: [],
+      chemicalTreatments: [],
+      treatments: [],
       mlMetrics: {
         chlorophyllIndex: mlFeatures.chlorophyllIndex,
         chlorosisYellowIndex: mlFeatures.chlorosisYellowIndex,
         necrosisSpotRatio: mlFeatures.necrosisSpotRatio,
         foliageCoveragePercent: mlFeatures.foliageCoveragePercent,
         isLeafLike: mlFeatures.isLeafLike,
-        source: "local_icar_rag_fallback",
+        source: "pixel_screening_fallback",
       },
     }, { status: 200 });
   }

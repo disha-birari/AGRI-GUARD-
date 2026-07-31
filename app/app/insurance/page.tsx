@@ -7,6 +7,7 @@ import {
 import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
 import { resolveUserCoords } from "@/lib/geo";
+import { calculatePmfbyEstimate, type PmfbyStage, type IndemnityLevel } from "@/lib/agri-calculations";
 import { PJS, MRP, shadow } from "@/lib/ds";
 import { downloadPdfDocument } from "@/lib/pdf-builder";
 
@@ -19,6 +20,8 @@ export default function CropInsuranceLossPage() {
   const [affectedAcres, setAffectedAcres] = useState(2.0);
   const [sumInsuredPerAcre, setSumInsuredPerAcre] = useState(45000);
   const [damageEstimatedPercent, setDamageEstimatedPercent] = useState(70);
+  const [stage, setStage] = useState<PmfbyStage>("standing_crop");
+  const [indemnityLevel, setIndemnityLevel] = useState<IndemnityLevel>(80);
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [claimGenerated, setClaimGenerated] = useState<string | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
@@ -60,7 +63,14 @@ export default function CropInsuranceLossPage() {
     }
   }, []);
 
-  const estimatedCompensation = Math.round((affectedAcres * sumInsuredPerAcre) * (damageEstimatedPercent / 100));
+  const estimate = calculatePmfbyEstimate({
+    affectedAcres,
+    sumInsuredPerAcre,
+    damagePercent: damageEstimatedPercent,
+    stage,
+    indemnityLevel,
+  });
+  const estimatedCompensation = estimate.indicativePayoutINR;
 
   const handleGenerateClaim = async () => {
     const saved = await db.createInsuranceClaim({
@@ -97,8 +107,17 @@ export default function CropInsuranceLossPage() {
               `Insured Crop: ${crop}`,
               `Damaged Area: ${affectedAcres} Acres`,
               `Sum Insured per Acre: INR ${sumInsuredPerAcre.toLocaleString("en-IN")}`,
-              `Estimated Crop Loss: ${damageEstimatedPercent}%`,
-              `Estimated Compensation: INR ${estimatedCompensation.toLocaleString("en-IN")}`,
+              `Estimated Crop Loss: ${damageEstimatedPercent}% (Effective under stage cap: ${estimate.effectiveLossPercent}%)`,
+              `Loss Stage: ${stage.replace(/_/g, " ")} | Indemnity Level: ${indemnityLevel}%`,
+              `Indicative Compensation: INR ${estimatedCompensation.toLocaleString("en-IN")}`,
+              `Uncertainty Range (±20%): INR ${estimate.uncertaintyRangeINR[0].toLocaleString("en-IN")} – INR ${estimate.uncertaintyRangeINR[1].toLocaleString("en-IN")}`,
+            ],
+          },
+          {
+            heading: "Methodology & Disclaimer",
+            lines: [
+              estimate.methodology,
+              estimate.disclaimer,
             ],
           },
           {
@@ -173,6 +192,26 @@ export default function CropInsuranceLossPage() {
               </div>
             </div>
 
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <div>
+                <label style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted }}>PMFBY Loss Stage</label>
+                <select value={stage} onChange={e => setStage(e.target.value as PmfbyStage)} style={{ width: "100%", padding: "9px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgMuted, color: d.text, fontFamily: MRP, fontSize: 12.5, marginTop: 4 }}>
+                  <option value="standing_crop">Standing Crop (100% cap)</option>
+                  <option value="mid_season_adversity">Mid-Season Adversity (50% cap)</option>
+                  <option value="prevented_sowing">Prevented Sowing (25% cap)</option>
+                  <option value="post_harvest">Post-Harvest (14d window)</option>
+                </select>
+              </div>
+              <div>
+                <label style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted }}>Indemnity Level</label>
+                <select value={indemnityLevel} onChange={e => setIndemnityLevel(Number(e.target.value) as IndemnityLevel)} style={{ width: "100%", padding: "9px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgMuted, color: d.text, fontFamily: MRP, fontSize: 12.5, marginTop: 4 }}>
+                  <option value={70}>70% (Low Risk)</option>
+                  <option value={80}>80% (Moderate Risk)</option>
+                  <option value={90}>90% (High Risk)</option>
+                </select>
+              </div>
+            </div>
+
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
                 <label style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted }}>Estimated Damage Percentage</label>
@@ -200,8 +239,21 @@ export default function CropInsuranceLossPage() {
             <h2 style={{ fontFamily: PJS, fontWeight: 900, fontSize: 26, color: "#ba1a1a", margin: "10px 0 2px" }}>
               ₹{estimatedCompensation.toLocaleString("en-IN")}
             </h2>
-            <p style={{ fontFamily: MRP, fontSize: 13, color: d.textSub, margin: "0 0 16px" }}>
-              Estimated payout on <strong>{affectedAcres} acres of {crop}</strong> ({damageEstimatedPercent}% loss)
+            <p style={{ fontFamily: MRP, fontSize: 13, color: d.textSub, margin: "0 0 8px" }}>
+              Indicative payout on <strong>{affectedAcres} acres of {crop}</strong> (effective loss: {estimate.effectiveLossPercent}%, indemnity: {indemnityLevel}%)
+            </p>
+            <p style={{ fontFamily: MRP, fontSize: 11.5, color: d.textMuted, margin: "0 0 14px" }}>
+              Range (±20% CCE variance): <strong>₹{estimate.uncertaintyRangeINR[0].toLocaleString("en-IN")} – ₹{estimate.uncertaintyRangeINR[1].toLocaleString("en-IN")}</strong>
+            </p>
+            {estimate.warnings.length > 0 && (
+              <div style={{ padding: "8px 12px", borderRadius: 8, background: "rgba(194,65,12,0.08)", border: "1px solid rgba(194,65,12,0.28)", marginBottom: 12 }}>
+                {estimate.warnings.map(w => (
+                  <p key={w} style={{ fontFamily: MRP, fontSize: 11.5, color: "#c2410c", margin: 0 }}>{w}</p>
+                ))}
+              </div>
+            )}
+            <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: "0 0 12px", lineHeight: 1.45 }}>
+              {estimate.disclaimer}
             </p>
 
             <div style={{ padding: "14px 16px", borderRadius: 12, background: d.card, border: `1px solid ${d.border}`, marginBottom: 16 }}>

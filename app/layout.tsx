@@ -3,17 +3,16 @@ import { Plus_Jakarta_Sans, Manrope, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/lib/context";
 import { Toaster } from "@/components/ui/sonner";
+import PwaRegister from "@/components/PwaRegister";
 
 const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-plus-jakarta",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
 });
 
 const manrope = Manrope({
   variable: "--font-manrope",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
 });
 
 const geistMono = Geist_Mono({
@@ -41,6 +40,7 @@ export default function RootLayout({
         <Providers>
           {children}
           <Toaster />
+          <PwaRegister />
         </Providers>
       </body>
     </html>

@@ -57,35 +57,38 @@ runTest("Outbreak within 35km radius filter works correctly", () => {
 });
 
 // ─────────────────────────────────────────────────────────────
-// 2. FAO-56 EVAPOTRANSPIRATION & DRIP LEDGER TEST
+// 2. FAO-56 EVAPOTRANSPIRATION & DRIP LEDGER TEST (REAL ENGINE)
 // ─────────────────────────────────────────────────────────────
 console.log("\n▶ MODULE 2: Smart Irrigation (FAO-56 Penman-Monteith) Ledger");
 
-function computeIrrigationSchedule(cropAgeDays, soilType, farmAcres, et0) {
-  const getCropKc = () => {
-    if (cropAgeDays < 20) return 0.6;
-    if (cropAgeDays < 60) return 1.15;
-    return 0.8;
-  };
-  const soilRetentionFactor = soilType === "Clayey" ? 0.85 : soilType === "Loamy" ? 1.0 : 1.25;
-  const cropWaterRequirementMm = Number((et0 * getCropKc() * soilRetentionFactor).toFixed(1));
-  const totalLitersNeededPerAcre = Math.round(cropWaterRequirementMm * 4046);
-  const totalFarmLiters = Math.round(totalLitersNeededPerAcre * farmAcres);
-  const drippersPerAcre = 2400;
-  const dripDripperDischargeLph = 4;
-  const totalDischargePerHourLiters = drippersPerAcre * dripDripperDischargeLph;
-  const recommendedMinutes = Math.round((totalLitersNeededPerAcre / totalDischargePerHourLiters) * 60);
-  const waterSavedLiters = Math.round(totalFarmLiters * 0.42);
+import { calculateIrrigationRequirement, calculatePmfbyEstimate } from "../lib/agri-calculations.ts";
 
-  return { cropWaterRequirementMm, totalFarmLiters, recommendedMinutes, waterSavedLiters };
-}
-
-runTest("Computes positive irrigation requirement for flowering crop in clayey soil", () => {
-  const result = computeIrrigationSchedule(45, "Clayey", 2.5, 4.8);
-  assert.ok(result.cropWaterRequirementMm > 0, "ET_c must be positive");
-  assert.ok(result.totalFarmLiters > 10000, "Should compute realistic water volume");
-  assert.ok(result.recommendedMinutes >= 15 && result.recommendedMinutes <= 120, "Drip duration within bounds");
-  assert.ok(result.waterSavedLiters > 0, "Water savings must be calculated");
+runTest("Uses crop-specific FAO-56 Kc, user emitter config, soil-efficiency savings (not fixed 42%), and uncertainty bounds", () => {
+  const clayeyLive = calculateIrrigationRequirement({
+    crop: "Tomato",
+    cropAgeDays: 45,
+    soilType: "Black Cotton (Clayey)",
+    farmAcres: 2.5,
+    et0MmPerDay: 4.8,
+    drippersPerAcre: 2400,
+    emitterDischargeLph: 4,
+    dataSource: "live_open_meteo",
+  });
+  const sandyFallback = calculateIrrigationRequirement({
+    crop: "Onion",
+    cropAgeDays: 45,
+    soilType: "Sandy Loam",
+    farmAcres: 2.5,
+    et0MmPerDay: 4.8,
+    drippersPerAcre: 1800,
+    emitterDischargeLph: 2,
+    dataSource: "baseline_fallback",
+  });
+  assert.ok(clayeyLive.etCMmPerDay > 0, "ET_c must be positive");
+  assert.ok(clayeyLive.waterSavingsPct !== sandyFallback.waterSavingsPct, "Water savings must vary by soil efficiency");
+  assert.ok(clayeyLive.uncertaintyRangeLiters[0] < clayeyLive.totalFarmLiters && clayeyLive.uncertaintyRangeLiters[1] > clayeyLive.totalFarmLiters);
+  assert.ok(sandyFallback.warnings.some(w => w.toLowerCase().includes("fallback")), "Fallback must emit warning");
+  assert.ok(sandyFallback.recommendedMinutes > clayeyLive.recommendedMinutes, "Lower emitter flow must extend duration");
 });
 
 // ─────────────────────────────────────────────────────────────
@@ -169,17 +172,32 @@ runTest("Glut predictor recommends 3 distinct escape channels", () => {
 });
 
 // ─────────────────────────────────────────────────────────────
-// 6. PMFBY CROP LOSS INSURANCE CLAIM TEST
+// 6. PMFBY CROP LOSS INSURANCE CLAIM TEST (REAL ENGINE)
 // ─────────────────────────────────────────────────────────────
 console.log("\n▶ MODULE 6: PMFBY Crop Loss Crisis Claim Estimator");
 
-function computeInsuranceLoss(affectedAcres, sumInsuredPerAcre, damagePercent) {
-  return Math.round((affectedAcres * sumInsuredPerAcre) * (damagePercent / 100));
-}
+runTest("Applies PMFBY stage cap, indemnity factor, uncertainty range, and disclaimer", () => {
+  const standing = calculatePmfbyEstimate({
+    affectedAcres: 2.0,
+    sumInsuredPerAcre: 45000,
+    damagePercent: 70,
+    stage: "standing_crop",
+    indemnityLevel: 80,
+  });
+  assert.equal(standing.effectiveLossPercent, 70);
+  assert.equal(standing.indicativePayoutINR, 50400); // 90000 * 0.70 * 0.80
+  assert.ok(standing.uncertaintyRangeINR[0] < standing.indicativePayoutINR);
+  assert.ok(standing.disclaimer.toLowerCase().includes("cce"));
 
-runTest("Accurately calculates compensation for 70% hailstorm loss on 2 acres", () => {
-  const compensation = computeInsuranceLoss(2.0, 45000, 70);
-  assert.equal(compensation, 63000); // (2 * 45000) * 0.70 = 90000 * 0.70 = 63000
+  const prevented = calculatePmfbyEstimate({
+    affectedAcres: 2.0,
+    sumInsuredPerAcre: 45000,
+    damagePercent: 80,
+    stage: "prevented_sowing",
+    indemnityLevel: 80,
+  });
+  assert.equal(prevented.effectiveLossPercent, 25, "Prevented sowing must cap at 25%");
+  assert.ok(prevented.warnings.length > 0, "Must warn when damage exceeds stage cap");
 });
 
 // ─────────────────────────────────────────────────────────────
@@ -199,33 +217,59 @@ runTest("Calculates hourly rental cost for 3 hours of tractor rotavator", () => 
 });
 
 // ─────────────────────────────────────────────────────────────
-// 8. MULTILINGUAL AGRI-VOICE KNOWLEDGE BASE TEST
+// 8. MULTILINGUAL AGRI-VOICE SAFETY GATE TEST
 // ─────────────────────────────────────────────────────────────
-console.log("\n▶ MODULE 8: Multilingual Agri-Voice Engine & Fallback Intelligence");
+console.log("\n▶ MODULE 8: Multilingual Agri-Voice Safety Gate & Clarification");
 
-function getRegionalFallbackResponse(query, language) {
-  const fallbacks = {
-    Marathi: `नमस्कार शेतकरी मित्र! तुमच्या प्रश्नानुसार ("${query}"), पिकावर करपा असल्यास मॅनकोझेब (२ ग्रॅम/लिटर) फवारणी करावी.`,
-    Hindi: `नमस्ते किसान भाई! आपके प्रश्न ("${query}") के अनुसार, पतियों पर धब्बे होने पर नीम तेल या मैंकोजेब (2g/L) का छिड़काव करें।`,
-    English: `Namaste Farmer Friend! For query "${query}", spray Mancozeb @ 2g/L.`
-  };
-  return fallbacks[language] || fallbacks.Marathi;
-}
+import {
+  buildClarificationResponse,
+  containsChemicalPesticide,
+  validatePesticideRecommendationGate,
+} from "../lib/agronomy-safety.ts";
 
-runTest("Returns authentic Marathi agricultural advice with dosage & safety", () => {
-  const res = getRegionalFallbackResponse("कांद्यावरील करपा", "Marathi");
-  assert.ok(res.includes("मॅनकोझेब"), "Must contain standard dosage");
+runTest("Unknown Marathi, Hindi, and English queries NEVER recommend Mancozeb or any pesticide", () => {
+  for (const [lang, q] of [
+    ["Marathi", "माझ्या ट्रॅक्टरचा विमा कधी संपतो"],
+    ["Hindi", "आज का तापमान क्या है"],
+    ["English", "what is the best loan scheme"],
+  ]) {
+    const resp = buildClarificationResponse(q, lang);
+    assert.equal(containsChemicalPesticide(resp), false, `${lang} fallback must not recommend pesticides`);
+    assert.ok(resp.includes("/app/consultation"), `${lang} fallback must offer expert escalation`);
+  }
 });
 
-runTest("Returns authentic Hindi agricultural advice for Hindi queries", () => {
-  const res = getRegionalFallbackResponse("टमाटर के धब्बे", "Hindi");
-  assert.ok(res.includes("मैंकोजेब"), "Must contain standard Hindi dosage");
+runTest("Safety gate blocks chemical advice unless crop, diagnosis, location, label, and safety info are verified", () => {
+  const blocked = validatePesticideRecommendationGate({
+    crop: "Tomato",
+    diagnosis: "Late Blight",
+    location: "",
+    hasProductLabelOrConcentration: true,
+    hasSafetyInfo: true,
+    confidence: 0.9,
+  });
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.missingFields.includes("location"));
+  assert.equal(blocked.escalateToExpert, true);
+
+  const allowed = validatePesticideRecommendationGate({
+    crop: "Tomato",
+    diagnosis: "Late Blight",
+    location: "Nashik, Maharashtra",
+    hasProductLabelOrConcentration: true,
+    hasSafetyInfo: true,
+    confidence: 0.9,
+  });
+  assert.equal(allowed.allowed, true);
+  assert.equal(allowed.missingFields.length, 0);
 });
 
 // ─────────────────────────────────────────────────────────────
-// 9. WEATHER 6-HOUR SPRAY WINDOW DECISION LOGIC TEST
+// 9. WEATHER SPRAY WINDOW DECISION ENGINE TEST
 // ─────────────────────────────────────────────────────────────
 console.log("\n▶ MODULE 9: Weather Spray Window Decision Engine");
+
+import { getNextHoursSlice } from "../lib/weather-window.ts";
 
 function evaluateSpraySafety(next6HoursRainProbs, windSpeed, temp) {
   const maxRain = Math.max(...next6HoursRainProbs);
@@ -234,6 +278,31 @@ function evaluateSpraySafety(next6HoursRainProbs, windSpeed, temp) {
   const decision = isSafe ? "SPRAY NOW — SAFE WINDOW" : "DON'T SPRAY TODAY!";
   return { isSafe, rainNext6Hrs, maxRain, decision };
 }
+
+runTest("getNextHoursSlice starts at current local hour (not midnight) and crosses midnight cleanly", () => {
+  const times = [];
+  const probs = [];
+  const winds = [];
+  const temps = [];
+  for (let d = 27; d <= 28; d++) {
+    for (let h = 0; h < 24; h++) {
+      times.push(`2026-12-${d}T${String(h).padStart(2, "0")}:00`);
+      probs.push(d === 27 && h === 17 ? 75 : d === 28 && h === 2 ? 60 : 5);
+      winds.push(d === 27 && h === 17 ? 16 : 8);
+      temps.push(25 + (h % 6));
+    }
+  }
+  const afternoon = getNextHoursSlice({ time: times, precipitation_probability: probs, wind_speed_10m: winds, temperature_2m: temps }, "2026-12-27T14:30", 6);
+  assert.equal(afternoon.startIndex, 14);
+  assert.equal(afternoon.times[0], "2026-12-27T14:00");
+  assert.equal(Math.max(...afternoon.precipitationProbabilities), 75, "Must catch rain arriving at 17:00");
+  assert.equal(Math.max(...afternoon.windSpeeds), 16);
+
+  const lateNight = getNextHoursSlice({ time: times, precipitation_probability: probs, wind_speed_10m: winds, temperature_2m: temps }, "2026-12-27T22:15", 6);
+  assert.equal(lateNight.times.length, 6);
+  assert.equal(lateNight.times[5], "2026-12-28T03:00");
+  assert.equal(Math.max(...lateNight.precipitationProbabilities), 60, "Must catch rain crossing midnight at 02:00");
+});
 
 runTest("Blocks spray when rain probability in next 6h is 60%", () => {
   const decision = evaluateSpraySafety([10, 20, 60, 40, 20, 10], 8, 28);
@@ -348,6 +417,21 @@ runTest("Foliar ML analyzePixels distinguishes healthy green leaf vs non-leaf pi
   assert.equal(wallResult.isLeafLike, false);
 });
 
+runTest("Foliar ML does NOT invent Late Blight or 88-97% confidence from dark pixels", () => {
+  // 2 green pixels + 2 dark brown pixels (50% necrotic share)
+  const mixed = [
+    35, 165, 45, 255,
+    40, 170, 50, 255,
+    75, 48, 25, 255,
+    70, 42, 20, 255,
+  ];
+  const res = foliarMLClassifier.analyzePixels(mixed, 2, 2, "Tomato");
+  assert.equal(res.isDiagnostic, false);
+  assert.equal(res.confidenceScore, 0);
+  assert.equal(res.requiresExpertReview, true);
+  assert.ok(!res.predictedCondition.toLowerCase().includes("late blight"), "Must not guess Late Blight from dark pixels");
+});
+
 // ─────────────────────────────────────────────────────────────
 // 14. AGRI OCR PESTICIDE & SOIL HEALTH CARD PARSER TEST
 // ─────────────────────────────────────────────────────────────
@@ -361,6 +445,20 @@ runTest("OCR engine parses Mancozeb chemical container label & dosage", () => {
   assert.equal(parsed.activeIngredient, "Mancozeb");
   assert.ok(parsed.recommendedDosagePerLiter.includes("2.0"));
   assert.equal(parsed.preHarvestIntervalDays, 7);
+  assert.equal(parsed.fieldSources?.dosagePerLiter, "reference_table");
+  assert.equal(parsed.fieldSources?.preHarvestIntervalDays, "reference_table");
+});
+
+runTest("OCR engine preserves the label's OWN dose and PHI instead of overwriting with built-in table", () => {
+  const labelText = "Custom Mancozeb 75% WP Dose: 1.5 g/L (400 g/acre) PHI: 14 days";
+  const parsed = agriOCREngine.parsePesticideLabel(labelText);
+  assert.equal(parsed.activeIngredient, "Mancozeb");
+  assert.equal(parsed.recommendedDosagePerLiter, "1.5 g/L");
+  assert.equal(parsed.recommendedDosagePerAcre, "400 g/acre");
+  assert.equal(parsed.preHarvestIntervalDays, 14);
+  assert.equal(parsed.fieldSources?.dosagePerLiter, "label");
+  assert.equal(parsed.fieldSources?.dosagePerAcre, "label");
+  assert.equal(parsed.fieldSources?.preHarvestIntervalDays, "label");
 });
 
 runTest("OCR engine parses Soil Health Card NPK metrics from text and generates dynamic corrections", () => {
@@ -440,7 +538,7 @@ runTest("Local 256-dim trigram embeddings give higher similarity to related crop
   assert.ok(cosineSimilarity(vQuery, vRelated) > cosineSimilarity(vQuery, vUnrelated));
 });
 
-runTest("SemanticAICache serves exact & paraphrased queries in same language", () => {
+runTest("SemanticAICache serves exact & same-crop paraphrases and NEVER crosses crops", () => {
   const cache = new SemanticAICache();
   cache.set("tomato late blight spray dosage", "English", { response: "Use Mancozeb 2.5g/L" });
   const exact = cache.get("tomato late blight spray dosage", "English");
@@ -449,6 +547,10 @@ runTest("SemanticAICache serves exact & paraphrased queries in same language", (
   const paraphrased = cache.get("spray dosage for tomato late blight", "English");
   assert.equal(paraphrased.hit, true);
   assert.equal(paraphrased.matchType, "semantic");
+  const wrongCrop = cache.get("onion late blight spray dosage", "English");
+  assert.equal(wrongCrop.hit, false, "Must NEVER return Tomato answer for Onion query");
+  const noCrop = cache.get("late blight spray dosage", "English");
+  assert.equal(noCrop.hit, false, "Must not return crop-specific answer when crop is missing");
   const otherLang = cache.get("tomato late blight spray dosage", "Marathi");
   assert.equal(otherLang.hit, false);
 });
@@ -507,7 +609,7 @@ runTest("buildPdfBytes produces valid %PDF-1.4 binary with %%EOF trailer", () =>
 console.log("\n▶ MODULE 19: District Geo Resolver & PHI Safety Tracker");
 
 import { resolveUserCoords } from "../lib/geo.ts";
-import { recordChemicalSpray } from "../lib/phi-tracker.ts";
+import { recordChemicalSpray, evaluatePhiRecords } from "../lib/phi-tracker.ts";
 
 runTest("resolveUserCoords resolves user district/state accurately without Nashik lock-in", () => {
   const punjab = resolveUserCoords("Amritsar", "Punjab");
@@ -517,6 +619,526 @@ runTest("resolveUserCoords resolves user district/state accurately without Nashi
   const rec = recordChemicalSpray("test-u", "Mancozeb", 7);
   assert.equal(rec.phiDays, 7);
   assert.ok(new Date(rec.safeHarvestAt).getTime() > new Date(rec.sprayedAt).getTime());
+});
+
+runTest("evaluatePhiRecords enforces longest active PHI waiting period even when a shorter spray is newer", () => {
+  const day = 86400000;
+  const now = Date.now();
+  const olderLongPhi = {
+    chemical: "Fungicide-A",
+    phiDays: 14,
+    sprayedAt: new Date(now - 5 * day).toISOString(),
+    safeHarvestAt: new Date(now + 9 * day).toISOString(),
+  };
+  const newerShortPhi = {
+    chemical: "BioSpray-B",
+    phiDays: 2,
+    sprayedAt: new Date(now - 1 * day).toISOString(),
+    safeHarvestAt: new Date(now + 1 * day).toISOString(),
+  };
+  const res = evaluatePhiRecords([newerShortPhi, olderLongPhi], now);
+  assert.equal(res.isSafeToHarvest, false);
+  assert.equal(res.latest.chemical, "Fungicide-A", "Longer active PHI must govern harvest safety");
+  assert.equal(res.daysRemaining, 9);
+  assert.equal(res.activeRecords.length, 2);
+});
+
+// ─────────────────────────────────────────────────────────────
+// 20. B2B / DIRECT TRADE SETTLEMENT BREAKDOWN TEST
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 20: Commercial Buyer & Seller Trade Settlement Engine");
+
+import { computeSettlementBreakdown, BUYER_PROFILES, TRADE_STAGES } from "../lib/trade-engine.ts";
+
+runTest("computeSettlementBreakdown computes gross, 2% escrow fee, and net seller payout accurately", () => {
+  const res = computeSettlementBreakdown(500, 30, 0.02);
+  assert.equal(res.grossAmountINR, 15000);
+  assert.equal(res.platformFeeINR, 300);
+  assert.equal(res.netSellerPayoutINR, 14700);
+});
+
+runTest("BUYER_PROFILES covers all commercial buyer roles and TRADE_STAGES covers 6-stage lifecycle", () => {
+  const roles = BUYER_PROFILES.map(p => p.type);
+  for (const required of ["Wholesaler", "Retailer", "Restaurant", "Exporter", "Dealer", "Society"]) {
+    assert.ok(roles.includes(required), `Missing buyer profile: ${required}`);
+  }
+  assert.equal(TRADE_STAGES.length, 6);
+  const stageKeys = TRADE_STAGES.map(s => s.key);
+  assert.deepEqual(stageKeys, ["enquiry", "quotation", "negotiation", "contract", "order", "settlement"]);
+});
+
+// ─────────────────────────────────────────────────────────────
+// 21. MODULE A — IDENTITY, VERIFICATION BADGES & ACTION GATING
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 21: Identity, Multi-Role Verification & Expiry Reminders");
+
+import {
+  normalizeIndianPhone,
+  isValidGstin,
+  computeVerificationBadges,
+  computeProfileCompletion,
+  getExpiringDocuments,
+  canPerformSensitiveAction,
+} from "../lib/identity.ts";
+
+runTest("Validates Indian mobile numbers and GSTIN format accurately", () => {
+  assert.equal(normalizeIndianPhone("98765 43210"), "+919876543210");
+  assert.equal(normalizeIndianPhone("+919876543210"), "+919876543210");
+  assert.equal(normalizeIndianPhone("12345"), null);
+  assert.equal(isValidGstin("27AAPFU0939F1ZV"), true);
+  assert.equal(isValidGstin("INVALID123"), false);
+});
+
+runTest("Computes verification badges, expiry reminders, profile completion, and sensitive-action gates", () => {
+  const now = Date.now();
+  const docs = [
+    {
+      id: "d1",
+      userId: "u1",
+      roleScope: "buyer",
+      docType: "GSTIN",
+      fileName: "gst.pdf",
+      storageBucket: "verification-docs",
+      storagePath: "u1/gst.pdf",
+      status: "approved",
+      expiresAt: new Date(now + 10 * 86400000).toISOString().slice(0, 10),
+      createdAt: new Date(now).toISOString(),
+    },
+  ];
+  const badges = computeVerificationBadges(true, docs);
+  assert.equal(badges.phoneVerified, true);
+  assert.equal(badges.businessVerified, true);
+  assert.equal(badges.expertVerified, false);
+
+  assert.equal(canPerformSensitiveAction("place_large_order", badges).allowed, true);
+  assert.equal(canPerformSensitiveAction("provide_expert_advice", badges).allowed, false);
+
+  const expiring = getExpiringDocuments(docs, 30, now);
+  assert.equal(expiring.length, 1);
+
+  const comp = computeProfileCompletion({
+    roles: ["farmer", "buyer"],
+    name: "Ramesh",
+    phone: "9876543210",
+    phoneVerified: true,
+    state: "Maharashtra",
+    district: "Nashik",
+    docsSubmitted: 1,
+  });
+  assert.ok(comp.percent > 40 && comp.percent < 100);
+});
+
+import { computeCropGrowthStage, getSchemeInsuranceReminders } from "../lib/farmer-workspace.ts";
+
+runTest("computeCropGrowthStage maps crop progress accurately across growth stages", () => {
+  const day = 86400000;
+  const sow = new Date("2026-11-01T00:00:00Z").toISOString().slice(0, 10);
+  const harv = new Date("2027-01-30T00:00:00Z").toISOString().slice(0, 10);
+  const sowMs = new Date(sow).getTime();
+  assert.equal(computeCropGrowthStage(sow, harv, sowMs + 5 * day).stage, "Germination");
+  assert.equal(computeCropGrowthStage(sow, harv, sowMs + 25 * day).stage, "Vegetative");
+  assert.equal(computeCropGrowthStage(sow, harv, sowMs + 55 * day).stage, "Flowering / Fruit Set");
+  assert.equal(computeCropGrowthStage(sow, harv, sowMs + 85 * day).stage, "Maturity / Harvest Ready");
+  assert.ok(getSchemeInsuranceReminders().length >= 2);
+});
+
+// ─────────────────────────────────────────────────────────────
+// 22. MODULE C — B2B MARKETPLACE, MULTI-FARMER RFQ & PRIVACY
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 22: Module C B2B Marketplace & Multi-Farmer RFQs");
+
+import {
+  maskPhoneNumber,
+  filterListings,
+  compareQuotations,
+  canAcceptQuotationQuantity,
+} from "../lib/marketplace-c.ts";
+
+runTest("Masks seller phone numbers and filters produce listings accurately", () => {
+  assert.equal(maskPhoneNumber("+91 98765 43210"), "91•••••••210");
+  const sample = [
+    {
+      id: "l1", sellerId: "s1", sellerName: "Farmer A", sellerVerified: true,
+      crop: "Tomato", variety: "Abhinav", quantity: 2000, unit: "kg", moq: 200,
+      harvestDate: "2026-12-30", pricingMode: "fixed", expectedPricePerUnit: 26,
+      qualityGrade: "Grade A", packaging: "crates", locationLabel: "Nashik",
+      deliveryOptions: ["farm_gate_pickup"], images: [], status: "active", createdAt: "",
+    },
+    {
+      id: "l2", sellerId: "s2", sellerName: "Farmer B", sellerVerified: false,
+      crop: "Onion", variety: "N-53", quantity: 500, unit: "kg", moq: 100,
+      harvestDate: "2026-12-30", pricingMode: "request_offers",
+      qualityGrade: "Grade B", packaging: "bags", locationLabel: "Pune",
+      deliveryOptions: ["buyer_pickup"], images: [], status: "active", createdAt: "",
+    },
+  ];
+  const filtered = filterListings(sample, { query: "nashik", verifiedOnly: true, maxPrice: 30 });
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].id, "l1");
+});
+
+runTest("Ranks multi-farmer quotations by lowest price/best grade and prevents over-fulfilled RFQ acceptance", () => {
+  const ranked = compareQuotations([
+    { id: "q1", rfqId: "r1", sellerId: "s1", sellerName: "A", offeredQuantityKg: 4000, pricePerKg: 26, qualityGrade: "Grade A", deliveryTerms: "pickup", status: "submitted", createdAt: "" },
+    { id: "q2", rfqId: "r1", sellerId: "s2", sellerName: "B", offeredQuantityKg: 6000, pricePerKg: 23, qualityGrade: "Grade A", deliveryTerms: "pickup", status: "submitted", createdAt: "" },
+  ]);
+  assert.equal(ranked[0].id, "q2");
+  assert.equal(canAcceptQuotationQuantity(10000, 10000, 2000).allowed, false);
+  assert.equal(canAcceptQuotationQuantity(10000, 4000, 6000).remainingKg, 6000);
+});
+
+// ─────────────────────────────────────────────────────────────
+// 23. MODULE D — AGRI-INPUTS MARKETPLACE & CHEMICAL SAFETY GATE
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 23: Module D Agri-Inputs Marketplace & Label Safety");
+
+import {
+  INPUT_CATEGORIES,
+  validateChemicalSafetyMetadata,
+  filterInputProducts,
+} from "../lib/input-marketplace.ts";
+
+runTest("Enforces mandatory safety metadata on crop-protection products and covers all 8 categories", () => {
+  assert.equal(INPUT_CATEGORIES.length, 8);
+  const blocked = validateChemicalSafetyMetadata({
+    category: "crop_protection",
+    activeIngredient: "Mancozeb",
+    registrationNumber: "",
+    permittedUses: [],
+    safetyWarnings: [],
+  });
+  assert.equal(blocked.valid, false);
+  assert.ok(blocked.missing.includes("registrationNumber"));
+  assert.ok(blocked.missing.includes("safetyWarnings"));
+
+  const allowed = validateChemicalSafetyMetadata({
+    category: "crop_protection",
+    activeIngredient: "Mancozeb 75% WP",
+    registrationNumber: "CIR-12345",
+    permittedUses: ["Tomato"],
+    safetyWarnings: ["Wear gloves and mask"],
+  });
+  assert.equal(allowed.valid, true);
+
+  const seed = validateChemicalSafetyMetadata({ category: "seeds" });
+  assert.equal(seed.valid, true);
+});
+
+runTest("Filters agri-input products by crop, brand, category, serviceable PIN code, and verification", () => {
+  const prods = [
+    {
+      id: "p1", storeId: "s1", storeName: "Kisan Kendra", storeVerified: true,
+      serviceablePincodes: ["422001"], category: "seeds", brand: "Mahyco",
+      name: "Abhinav F1 Tomato Seed", packSize: "10g", unitPriceINR: 350, stockQty: 20,
+      cropsSupported: ["Tomato"], permittedUses: [], safetyWarnings: [], createdAt: "",
+    },
+  ];
+  assert.equal(filterInputProducts(prods, { query: "tomato", pincode: "422001", verifiedOnly: true }).length, 1);
+  assert.equal(filterInputProducts(prods, { pincode: "999999" }).length, 0);
+});
+
+// ─────────────────────────────────────────────────────────────
+// 24. MODULE E — CROP DOCTOR DECISION-SUPPORT ENGINE
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 24: Module E Crop Doctor Decision-Support");
+
+import { buildDecisionSupportPlan } from "../lib/crop-doctor.ts";
+
+runTest("Withholds chemical options on low confidence or unverified label/jurisdiction and escalates", () => {
+  const low = buildDecisionSupportPlan({
+    crop: "Tomato",
+    plantPart: "leaf",
+    symptoms: "Dark spots on lower leaves",
+    locationLabel: "Nashik, Maharashtra",
+    confidence: 0.45,
+    possibleIssue: "Unverified dark lesion",
+    jurisdictionVerified: true,
+    productLabelVerified: true,
+  });
+  assert.equal(low.chemicalOptionsAllowed, false);
+  assert.equal(low.needsMorePhotos, true);
+  assert.equal(low.escalateToExpert, true);
+  assert.ok(low.nonChemicalSteps.length >= 2);
+  assert.ok(low.differentialCauses.length >= 2);
+
+  const verified = buildDecisionSupportPlan({
+    crop: "Tomato",
+    plantPart: "leaf",
+    symptoms: "Water-soaked lesions",
+    locationLabel: "Nashik, Maharashtra",
+    confidence: 0.85,
+    possibleIssue: "Late Blight (expert-confirmed)",
+    jurisdictionVerified: true,
+    productLabelVerified: true,
+  });
+  assert.equal(verified.chemicalOptionsAllowed, true);
+  assert.equal(verified.escalateToExpert, false);
+  assert.ok(verified.ppeWarnings.length >= 1);
+  assert.ok(verified.advisorySources.length >= 1);
+});
+
+// ─────────────────────────────────────────────────────────────
+// 25. MODULE F — EXPERT CONSULTATION METRICS & WORKFLOW
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 25: Module F Expert Consultation Metrics");
+
+import { computeConsultationMetrics } from "../lib/consultation.ts";
+
+runTest("Computes unresolved counts, average rating, and response time accurately", () => {
+  const base = Date.parse("2026-12-27T10:00:00Z");
+  const metrics = computeConsultationMetrics([
+    {
+      id: "c1", farmerId: "f1", farmerName: "A", crop: "Tomato",
+      issueSummary: "Spots", question: "spots?", mode: "free",
+      shareFarmRecords: true, status: "resolved", rating: 5,
+      createdAt: new Date(base).toISOString(),
+      firstResponseAt: new Date(base + 30 * 60000).toISOString(),
+    },
+    {
+      id: "c2", farmerId: "f2", farmerName: "B", crop: "Onion",
+      issueSummary: "Thrips", question: "thrips?", mode: "paid",
+      shareFarmRecords: false, status: "follow_up", rating: 4,
+      createdAt: new Date(base).toISOString(),
+      firstResponseAt: new Date(base + 90 * 60000).toISOString(),
+    },
+    {
+      id: "c3", farmerId: "f3", farmerName: "C", crop: "Wheat",
+      issueSummary: "Yellowing", question: "yellow?", mode: "free",
+      shareFarmRecords: false, status: "open",
+      createdAt: new Date(base).toISOString(),
+    },
+  ]);
+  assert.equal(metrics.totalCases, 3);
+  assert.equal(metrics.unresolvedCount, 2);
+  assert.equal(metrics.followUpCount, 1);
+  assert.equal(metrics.resolvedCount, 1);
+  assert.equal(metrics.avgRating, 4.5);
+  assert.equal(metrics.avgResponseMinutes, 60);
+});
+
+// ─────────────────────────────────────────────────────────────
+// 26. MODULE G — MANDI NET REALISATION & FRESHNESS HONESTY
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 26: Module G Mandi Net Realisation & Freshness");
+
+import {
+  calculateNetRealisation,
+  isPriceDataFresh,
+  getBestLabelEligibility,
+  compareMandiVsDirectOffer,
+} from "../lib/mandi-realisation.ts";
+
+runTest("Calculates exact net realisation deducting transport, loading, commission, packaging, and other costs", () => {
+  const res = calculateNetRealisation({
+    quintals: 5,
+    modalPricePerQtl: 3000,
+    transportTotal: 600,
+    loadingPerQtl: 30,
+    commissionPercent: 2,
+    packagingPerQtl: 40,
+    otherCostsTotal: 100,
+  });
+  // Sale: 15000, Deductions: 600 + 150 + 300 + 200 + 100 = 1350, Net: 13650
+  assert.equal(res.saleValue, 15000);
+  assert.equal(res.deductions.totalDeductions, 1350);
+  assert.equal(res.netRealisation, 13650);
+  const cmp = compareMandiVsDirectOffer(res.netRealisation, 5, 2900);
+  assert.equal(cmp.betterChannel, "direct_buyer");
+  assert.equal(cmp.differenceINR, 850);
+});
+
+runTest("Refuses to label baseline or stale prices as 'Best Verified'", () => {
+  assert.equal(getBestLabelEligibility("reference_apmc_baseline", true).canLabelBest, false);
+  assert.equal(getBestLabelEligibility("live_agmarknet", false).canLabelBest, false);
+  assert.equal(getBestLabelEligibility("live_agmarknet", true).canLabelBest, true);
+  assert.equal(isPriceDataFresh(new Date(Date.now() - 10 * 86400000).toISOString(), 3), false);
+  assert.equal(isPriceDataFresh(new Date().toISOString(), 3), true);
+});
+
+// ─────────────────────────────────────────────────────────────
+// 26. MODULE I — SOIL, FERTILISER & WATER VARIANCE PLANNER
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 26: Module I Soil, Fertiliser & Water Variance");
+
+import { computeFertilizerPlan, compareWaterUsage } from "../lib/soil-fertilizer.ts";
+
+runTest("Computes soil-test-adjusted NPK and Urea/SSP/MOP plan with pH guidance", () => {
+  const noSoil = computeFertilizerPlan({ crop: "Tomato", areaAcres: 2 });
+  assert.ok(noSoil.warnings.some(w => w.toLowerCase().includes("soil health card")));
+
+  const withSoil = computeFertilizerPlan({
+    crop: "Tomato",
+    areaAcres: 2,
+    soilPh: 5.7,
+    availableNKgPerAcre: 60,
+    availablePKgPerAcre: 20,
+    availableKKgPerAcre: 40,
+  });
+  assert.ok(withSoil.recommendedNKg < noSoil.recommendedNKg, "Measured soil N must reduce fertiliser dose");
+  assert.ok(withSoil.ureaKg > 0 && withSoil.sspKg > 0 && withSoil.mopKg > 0);
+  assert.ok(withSoil.phNote.toLowerCase().includes("acidic"));
+});
+
+runTest("Compares estimated vs actual irrigation water usage accurately", () => {
+  assert.equal(compareWaterUsage(10000, 10500).status, "on_target");
+  assert.equal(compareWaterUsage(10000, 13000).status, "over_irrigated");
+  assert.equal(compareWaterUsage(10000, 7000).status, "under_irrigated");
+});
+
+// ─────────────────────────────────────────────────────────────
+// 27. MODULE J — EQUIPMENT RENTAL AVAILABILITY & PRICING
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 27: Module J Equipment Rental (Krishi-Share)");
+
+import {
+  hasDateOverlap,
+  calculateRentalTotal,
+  isWithinServiceRadius,
+} from "../lib/equipment-rental.ts";
+
+runTest("Detects overlapping booking dates, computes totals, and checks service radius", () => {
+  assert.equal(hasDateOverlap("2026-12-28", "2026-12-30", "2026-12-29", "2027-01-01"), true);
+  assert.equal(hasDateOverlap("2026-12-28", "2026-12-29", "2026-12-30", "2027-01-01"), false);
+  assert.equal(calculateRentalTotal(650, 4), 2600);
+  assert.equal(isWithinServiceRadius(18, 25), true);
+  assert.equal(isWithinServiceRadius(30, 25), false);
+});
+
+// ─────────────────────────────────────────────────────────────
+// 28. MODULE K — FPO AGGREGATION & PRO-RATA SETTLEMENT
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 28: Module K FPO Aggregation & Pro-Rata Payouts");
+
+import { aggregateApprovedKg, computeProRataSettlement } from "../lib/fpo-aggregation.ts";
+
+runTest("Aggregates 10 farmers x 500 kg onions into 5,000 kg and splits net payout exactly", () => {
+  const contributions = Array.from({ length: 10 }, (_, idx) => ({
+    id: `c-${idx}`,
+    batchId: "b1",
+    memberUserId: `f-${idx}`,
+    memberName: `Farmer ${idx + 1}`,
+    quantityKg: 500,
+    qualityGrade: "Grade A",
+    status: "approved",
+  }));
+  // Add one pending contribution that MUST be excluded
+  contributions.push({
+    id: "c-pending",
+    batchId: "b1",
+    memberUserId: "f-99",
+    memberName: "Pending Farmer",
+    quantityKg: 1000,
+    qualityGrade: "Grade A",
+    status: "pending",
+  });
+
+  assert.equal(aggregateApprovedKg(contributions), 5000);
+  const res = computeProRataSettlement(contributions, 24, 0.02);
+  assert.equal(res.grossAmountINR, 120000);
+  assert.equal(res.platformFeeINR, 2400);
+  assert.equal(res.netDistributableINR, 117600);
+  assert.equal(res.splits.length, 10);
+  const sumPayouts = res.splits.reduce((s, x) => s + x.payoutINR, 0);
+  assert.equal(sumPayouts, res.netDistributableINR, "Sum of farmer payouts must equal net distributable INR exactly");
+});
+
+// ─────────────────────────────────────────────────────────────
+// 29. MODULE L — LOGISTICS COST & WEIGHT DISCREPANCY
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 29: Module L Logistics & Delivery");
+
+import { estimateTransportCost, computeWeightDiscrepancy } from "../lib/logistics.ts";
+
+runTest("Estimates vehicle-specific transport costs and flags >2% weight discrepancy", () => {
+  const mini = estimateTransportCost(100, "mini_truck", 350);
+  const reefer = estimateTransportCost(100, "reefer", 350);
+  assert.equal(mini, 2550);
+  assert.ok(reefer > mini, "Reefer truck must cost more than mini truck");
+
+  const ok = computeWeightDiscrepancy(1000, 990);
+  assert.equal(ok.hasDiscrepancy, false);
+
+  const bad = computeWeightDiscrepancy(1000, 940);
+  assert.equal(bad.hasDiscrepancy, true);
+  assert.equal(bad.diffKg, 60);
+});
+
+// ─────────────────────────────────────────────────────────────
+// 30. MODULE M — PAYMENTS, SPLITS & SIGNED WEBHOOK VERIFICATION
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 30: Module M Payments & Signed Webhooks");
+
+import { computePaymentSplit, signWebhookPayload, verifyWebhookSignature } from "../lib/payments.ts";
+
+runTest("Computes advance/balance payment terms and verifies HMAC-SHA256 webhook signatures", () => {
+  const adv = computePaymentSplit(10000, "advance", 0.02, 30);
+  assert.equal(adv.grossAmountINR, 3000);
+  assert.equal(adv.remainingBalanceINR, 7000);
+  assert.equal(adv.platformFeeINR, 60);
+  assert.equal(adv.netSellerAmountINR, 2940);
+
+  const bal = computePaymentSplit(10000, "balance", 0.02, 30);
+  assert.equal(bal.grossAmountINR, 7000);
+  assert.equal(bal.remainingBalanceINR, 0);
+
+  const body = JSON.stringify({ action: "webhook_confirm", paymentId: "PAY-123" });
+  const secret = "test-webhook-secret";
+  const sig = signWebhookPayload(body, secret);
+  assert.equal(verifyWebhookSignature(body, sig, secret), true);
+  assert.equal(verifyWebhookSignature(body, "tampered-sig", secret), false);
+});
+
+// ─────────────────────────────────────────────────────────────
+// 31. MODULE N — GOV SCHEMES FILTERING & REVIEW REMINDERS
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 31: Module N Government Schemes & Insurance Info");
+
+import {
+  OFFICIAL_SCHEMES,
+  PMFBY_CLAIM_DOCUMENT_CHECKLIST,
+  filterSchemes,
+  getSchemesNeedingReview,
+} from "../lib/schemes.ts";
+
+runTest("Filters approved government schemes, validates .gov.in links, and flags due reviews", () => {
+  assert.ok(OFFICIAL_SCHEMES.every(s => s.officialUrl.includes(".gov.in")), "Every scheme must link to an official .gov.in portal");
+  assert.ok(PMFBY_CLAIM_DOCUMENT_CHECKLIST.length >= 4);
+  const ins = filterSchemes(OFFICIAL_SCHEMES, { category: "crop_insurance" });
+  assert.equal(ins.length, 1);
+  assert.equal(ins[0].slug, "pmfby");
+
+  const due = getSchemesNeedingReview(
+    [{ ...OFFICIAL_SCHEMES[0], reviewDueDate: "2027-01-10" }],
+    30,
+    Date.parse("2026-12-27T00:00:00Z")
+  );
+  assert.equal(due.length, 1);
+});
+
+// ─────────────────────────────────────────────────────────────
+// 32. MODULE O — MULTILINGUAL VOICE TRIAGE (MARATHI EXAMPLE)
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 32: Module O Multilingual Voice Triage");
+
+import { buildVoiceTriage } from "../lib/voice-triage.ts";
+
+runTest("Marathi tomato leaf-spot voice query asks for photo and onset date before diagnosis", () => {
+  const q = "माझ्या टोमॅटोच्या पानांवर डाग पडले आहेत";
+  const nlp = nlpEngine.classifyIntent(q);
+  const triage = buildVoiceTriage({
+    intent: nlp.intent,
+    detectedLanguage: nlp.detectedLanguage,
+    crops: nlp.entities.crops,
+    hasPhoto: false,
+    hasOnsetDate: false,
+    query: q,
+  });
+  assert.ok(triage !== null);
+  assert.ok(triage.missing.includes("photo"));
+  assert.ok(triage.missing.includes("symptom_onset"));
+  assert.equal(triage.requiresPhoto, true);
+  assert.equal(triage.nextRoute, "/app/scanner");
+  assert.ok(triage.followUpQuestions.some(x => x.includes("फोटो")));
 });
 
 // ─────────────────────────────────────────────────────────────

@@ -4,11 +4,14 @@ import { useState, useEffect } from "react";
 import { 
   ShoppingBag, Sparkles, HeartHandshake, Truck, ShieldCheck, 
   MapPin, Clock, Users, ArrowRight, CheckCircle2, Leaf, 
-  Percent, ChevronRight, Phone, AlertCircle
+  Percent, ChevronRight, Phone, AlertCircle, Download
 } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
 import { getLatestPhiStatus } from "@/lib/phi-tracker";
+import { downloadPdfDocument } from "@/lib/pdf-builder";
+import type { TradeEnquiry, TradeContract, TradeSettlement } from "@/lib/trade-engine";
+import { toast } from "sonner";
 
 export default function DirectMarketplacePage() {
   const { d, isDark } = useTheme();
@@ -41,6 +44,119 @@ export default function DirectMarketplacePage() {
   const [newBioCert, setNewBioCert] = useState<"100% Organic" | "Low-Residue Bio-Input" | "Natural Farming (SPNF)">("100% Organic");
   const [newHarvestSchedule, setNewHarvestSchedule] = useState("Tomorrow, 6:00 AM");
   const phiStatus = getLatestPhiStatus(user?.id);
+
+  // Seller B2B Trade Desk State
+  const [sellerTab, setSellerTab] = useState<"batches" | "enquiries" | "contracts" | "settlements">("batches");
+  const [sellerEnquiries, setSellerEnquiries] = useState<TradeEnquiry[]>([]);
+  const [sellerContracts, setSellerContracts] = useState<TradeContract[]>([]);
+  const [sellerSettlements, setSellerSettlements] = useState<TradeSettlement[]>([]);
+  const [quoteInputs, setQuoteInputs] = useState<Record<string, number>>({});
+  const [quoteNotes, setQuoteNotes] = useState<Record<string, string>>({});
+
+  const fetchSellerTrade = async () => {
+    try {
+      const uid = user?.id || "f1";
+      const res = await fetch(`/api/trade?role=seller&userId=${encodeURIComponent(uid)}`);
+      if (res.ok) {
+        const json = await res.json();
+        setSellerEnquiries(json.enquiries || []);
+        setSellerContracts(json.contracts || []);
+        setSellerSettlements(json.settlements || []);
+      }
+    } catch {
+      // Ignore trade fetch errors
+    }
+  };
+
+  useEffect(() => {
+    fetchSellerTrade();
+  }, [user?.id]);
+
+  const handleSellerQuote = async (enq: TradeEnquiry) => {
+    const price = quoteInputs[enq.id] ?? enq.quotedPricePerKg ?? enq.targetPricePerKg;
+    const message = quoteNotes[enq.id]?.trim() || undefined;
+    const action = enq.status === "Enquiry Sent" ? "send_quotation" : "counter_offer";
+    const res = await fetch("/api/trade", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action,
+        enquiryId: enq.id,
+        actor: "seller",
+        actorName: user?.name || "Farmer Seller",
+        sellerId: user?.id || "f1",
+        sellerName: user?.name || "Farmer Seller",
+        quotedPricePerKg: price,
+        pricePerKg: price,
+        paymentTerms: "Escrow 100% on Delivery",
+        message,
+      }),
+    });
+    if (res.ok) {
+      toast.success(`Quotation ₹${price}/kg sent to ${enq.buyerName}.`);
+      setQuoteNotes(p => ({ ...p, [enq.id]: "" }));
+      fetchSellerTrade();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      toast.error(err.error || "Failed to send quotation.");
+    }
+  };
+
+  const handleSellerReject = async (enquiryId: string) => {
+    const res = await fetch("/api/trade", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "reject_enquiry",
+        enquiryId,
+        actor: "seller",
+        actorName: user?.name || "Farmer Seller",
+        reason: "Seller declined enquiry.",
+      }),
+    });
+    if (res.ok) {
+      toast.success("Enquiry declined.");
+      fetchSellerTrade();
+    } else {
+      toast.error("Failed to decline enquiry.");
+    }
+  };
+
+  const handleSellerAccept = async (enquiryId: string) => {
+    const res = await fetch("/api/trade", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "accept_and_sign",
+        enquiryId,
+        sellerId: user?.id || "f1",
+        sellerName: user?.name || "Farmer Seller",
+      }),
+    });
+    if (res.ok) {
+      toast.success("Contract signed with buyer!");
+      await fetchSellerTrade();
+      setSellerTab("contracts");
+    } else {
+      const err = await res.json().catch(() => ({}));
+      toast.error(err.error || "Failed to sign contract.");
+    }
+  };
+
+  const handleSellerDispatch = async (contractId: string) => {
+    const res = await fetch("/api/trade", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "update_order_status", contractId, orderStatus: "Dispatched" }),
+    });
+    if (res.ok) {
+      toast.success("Order marked Dispatched.");
+      fetchSellerTrade();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      toast.error(err.error || "Failed to update order status.");
+    }
+  };
 
   const fetchBatches = async () => {
     setLoading(true);
@@ -94,8 +210,11 @@ export default function DirectMarketplacePage() {
         })
       });
       if (res.ok) {
+        toast.success("Harvest batch published to marketplace!");
         setIsListingModalOpen(false);
         await fetchBatches();
+      } else {
+        toast.error("Could not publish harvest batch.");
       }
     } catch (err) {
       console.error("Failed to create batch", err);
@@ -192,6 +311,195 @@ export default function DirectMarketplacePage() {
         ))}
       </div>
 
+      {/* Seller Trade Desk Tabs */}
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", background: d.bgAlt, padding: 4, borderRadius: 10, border: `1px solid ${d.border}`, marginBottom: 18 }}>
+        {([
+          { id: "batches",     label: `Harvest Batches (${batches.length})` },
+          { id: "enquiries",   label: `Buyer Enquiries & Quotes (${sellerEnquiries.length})` },
+          { id: "contracts",   label: `Contracts & Dispatch (${sellerContracts.length})` },
+          { id: "settlements", label: `Settlements (${sellerSettlements.length})` },
+        ] as const).map(t => (
+          <button
+            key={t.id}
+            onClick={() => setSellerTab(t.id)}
+            style={{
+              flex: 1, minWidth: 140, padding: "9px 12px", borderRadius: 8, border: "none",
+              background: sellerTab === t.id ? d.card : "transparent",
+              color: sellerTab === t.id ? d.text : d.textMuted,
+              fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer",
+              boxShadow: sellerTab === t.id ? shadow(isDark, 1) : "none",
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {sellerTab === "enquiries" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 28 }}>
+          {sellerEnquiries.length === 0 ? (
+            <div style={{ padding: 32, borderRadius: 12, background: d.card, border: `1px solid ${d.border}`, textAlign: "center" }}>
+              <p style={{ fontFamily: MRP, fontSize: 13.5, color: d.textMuted, margin: 0 }}>
+                No buyer enquiries yet. Wholesalers, retailers, and exporters can send RFQs on your harvest batches.
+              </p>
+            </div>
+          ) : sellerEnquiries.map(enq => (
+            <div key={enq.id} style={{ padding: 18, borderRadius: 12, background: d.card, border: `1px solid ${d.border}` }}>
+              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+                <div>
+                  <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted }}>{enq.id} · {enq.buyerType}</span>
+                  <h3 style={{ fontFamily: PJS, fontWeight: 700, fontSize: 16, color: d.text, margin: "2px 0" }}>
+                    {enq.buyerName} wants {enq.quantityKg} kg {enq.crop}
+                  </h3>
+                  <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>Delivery: {enq.deliveryLocation}</p>
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  <span style={{ padding: "3px 10px", borderRadius: 6, background: d.bgAlt, border: `1px solid ${d.border}`, fontFamily: PJS, fontWeight: 700, fontSize: 11.5, color: "#166534" }}>
+                    {enq.status}
+                  </span>
+                  <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 14, color: d.text, margin: "6px 0 0" }}>
+                    Target: ₹{enq.targetPricePerKg}/kg {enq.quotedPricePerKg ? `· Latest Quote: ₹${enq.quotedPricePerKg}/kg` : ""}
+                  </p>
+                </div>
+              </div>
+              {/* Negotiation Thread */}
+              {enq.negotiations && enq.negotiations.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: 12, borderRadius: 9, background: d.bgAlt, border: `1px solid ${d.border}`, marginBottom: 12 }}>
+                  {enq.negotiations.map(n => (
+                    <div key={n.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontFamily: MRP, color: d.textSub }}>
+                      <span><strong>{n.actor === "seller" ? "You" : n.actorName}:</strong> {n.message}</span>
+                      <span style={{ fontWeight: 700 }}>₹{n.pricePerKg}/kg</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {enq.status !== "Contract Signed" && enq.status !== "Rejected" && (
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <input
+                    type="number"
+                    min={1}
+                    value={quoteInputs[enq.id] ?? enq.quotedPricePerKg ?? enq.targetPricePerKg}
+                    onChange={e => setQuoteInputs(p => ({ ...p, [enq.id]: Number(e.target.value) }))}
+                    placeholder="₹/kg"
+                    style={{ width: 105, padding: "8px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }}
+                  />
+                  <input
+                    type="text"
+                    value={quoteNotes[enq.id] ?? ""}
+                    onChange={e => setQuoteNotes(p => ({ ...p, [enq.id]: e.target.value }))}
+                    placeholder="Optional note (e.g. harvest date, grade)"
+                    style={{ flex: 1, minWidth: 180, padding: "8px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 12.5 }}
+                  />
+                  <button onClick={() => handleSellerQuote(enq)} style={{ padding: "8px 14px", borderRadius: 8, border: "none", background: "#166534", color: "#fff", fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>
+                    {enq.status === "Enquiry Sent" ? "Send Quotation" : "Counter-Offer"}
+                  </button>
+                  <button onClick={() => handleSellerReject(enq.id)} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid rgba(185,28,28,0.28)", background: "rgba(185,28,28,0.06)", color: "#b91c1c", fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>
+                    Reject
+                  </button>
+                  <button onClick={() => handleSellerAccept(enq.id)} style={{ padding: "8px 14px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>
+                    Accept & Sign
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {sellerTab === "contracts" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 28 }}>
+          {sellerContracts.length === 0 ? (
+            <div style={{ padding: 32, borderRadius: 12, background: d.card, border: `1px solid ${d.border}`, textAlign: "center" }}>
+              <p style={{ fontFamily: MRP, fontSize: 13.5, color: d.textMuted, margin: 0 }}>No active seller contracts yet.</p>
+            </div>
+          ) : sellerContracts.map(c => (
+            <div key={c.id} style={{ padding: 18, borderRadius: 12, background: d.card, border: `1px solid ${d.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+              <div>
+                <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted }}>{c.id} · {c.orderStatus}</span>
+                <h3 style={{ fontFamily: PJS, fontWeight: 700, fontSize: 15.5, color: d.text, margin: "2px 0" }}>
+                  {c.crop} · {c.quantityKg} kg @ ₹{c.agreedPricePerKg}/kg (₹{c.totalValueINR.toLocaleString("en-IN")})
+                </h3>
+                <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>Buyer: {c.buyerName} ({c.buyerType}) · {c.deliveryLocation}</p>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  onClick={() =>
+                    downloadPdfDocument({
+                      title: "AGRI-GUARD - COMMERCIAL TRADE CONTRACT",
+                      subtitle: `Contract ${c.id} | ${c.buyerType}`,
+                      metadata: {
+                        Buyer: `${c.buyerName} (${c.buyerType})`,
+                        Seller: c.sellerName,
+                        Crop: c.crop,
+                        Quantity: `${c.quantityKg} kg`,
+                        "Agreed Price": `INR ${c.agreedPricePerKg}/kg`,
+                        "Total Contract Value": `INR ${c.totalValueINR.toLocaleString("en-IN")}`,
+                        "Payment Terms": c.paymentTerms,
+                      },
+                      sections: [{ heading: "Delivery & Quality", lines: [`Destination: ${c.deliveryLocation}`, `Current Order Status: ${c.orderStatus}`] }],
+                    }, `Contract-${c.id}.pdf`)
+                  }
+                  style={{ padding: "8px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+                >
+                  <Download size={13} /> Contract PDF
+                </button>
+                {c.orderStatus === "Contract Signed" && (
+                  <button onClick={() => handleSellerDispatch(c.id)} style={{ padding: "8px 14px", borderRadius: 8, border: "none", background: "#166534", color: "#fff", fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>
+                    Mark Order Dispatched
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {sellerTab === "settlements" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 28 }}>
+          {sellerSettlements.length === 0 ? (
+            <div style={{ padding: 32, borderRadius: 12, background: d.card, border: `1px solid ${d.border}`, textAlign: "center" }}>
+              <p style={{ fontFamily: MRP, fontSize: 13.5, color: d.textMuted, margin: 0 }}>No settled payouts yet.</p>
+            </div>
+          ) : sellerSettlements.map(s => (
+            <div key={s.id} style={{ padding: 18, borderRadius: 12, background: d.card, border: `1px solid ${d.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+              <div>
+                <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: "#166534" }}>{s.id} · {s.status}</span>
+                <h3 style={{ fontFamily: PJS, fontWeight: 700, fontSize: 15.5, color: d.text, margin: "2px 0" }}>
+                  Net Payout: ₹{s.netSellerPayoutINR.toLocaleString("en-IN")} ({s.crop})
+                </h3>
+                <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>
+                  Gross: ₹{s.grossAmountINR.toLocaleString("en-IN")} · Fee: ₹{s.platformFeeINR.toLocaleString("en-IN")} · Buyer: {s.buyerName}
+                </p>
+              </div>
+              <button
+                onClick={() =>
+                  downloadPdfDocument({
+                    title: "AGRI-GUARD - ESCROW SETTLEMENT RECEIPT",
+                    subtitle: `Settlement ${s.id}`,
+                    metadata: {
+                      Contract: s.contractId,
+                      Buyer: s.buyerName,
+                      Seller: s.sellerName,
+                      Crop: s.crop,
+                      "Gross Amount": `INR ${s.grossAmountINR.toLocaleString("en-IN")}`,
+                      "Platform Fee (2%)": `INR ${s.platformFeeINR.toLocaleString("en-IN")}`,
+                      "Net Seller Payout": `INR ${s.netSellerPayoutINR.toLocaleString("en-IN")}`,
+                    },
+                    sections: [{ heading: "Settlement Status", lines: [`Status: ${s.status}`, `Settled At: ${s.settledAt}`] }],
+                  }, `Settlement-${s.id}.pdf`)
+                }
+                style={{ padding: "8px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+              >
+                <Download size={13} /> Receipt PDF
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {sellerTab === "batches" && (
+      <>
       {/* Filter & Preferences Bar */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 20, padding: 14, borderRadius: 12, background: d.bgAlt, border: `1px solid ${d.border}` }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -527,6 +835,8 @@ export default function DirectMarketplacePage() {
             </form>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

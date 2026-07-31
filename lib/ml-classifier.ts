@@ -10,7 +10,9 @@ export interface FoliarMLFeatures {
   isLeafLike: boolean;
   estimatedSeverity: "High" | "Medium" | "Low" | "Healthy";
   predictedCondition: string;
-  confidenceScore: number;
+  confidenceScore: number; // 0 when pixel-only screening cannot assign calibrated diagnostic probability
+  isDiagnostic: boolean; // false for pixel-color screening; true only for calibrated diagnostic models
+  requiresExpertReview: boolean;
   analysisMode: "pixel_rgb_hsv" | "heuristic_fallback";
 }
 
@@ -20,39 +22,34 @@ function classifyFromIndices(
   necrosisSpotRatio: number,
   foliageCoveragePercent: number,
   isLeafLike: boolean,
-  cropHint: string,
+  _cropHint: string,
   analysisMode: "pixel_rgb_hsv" | "heuristic_fallback"
 ): FoliarMLFeatures {
+  // Pixel-level RGB/HSV analysis is a screening signal only — it CANNOT identify specific pathogens
+  // or produce calibrated 88-97% diagnostic confidence, and MUST NOT trigger chemical prescriptions.
   let estimatedSeverity: "High" | "Medium" | "Low" | "Healthy" = "Low";
-  let predictedCondition = "Early Stage Leaf Spot";
-  let confidenceScore = 89;
+  let predictedCondition = "Unverified Foliage Signal (Requires Vision AI / Expert Review)";
+  let requiresExpertReview = true;
 
   if (!isLeafLike) {
     estimatedSeverity = "Low";
     predictedCondition = "Low Foliage Signal (Verify Leaf Framing)";
-    confidenceScore = 76;
+    requiresExpertReview = false;
   } else if (necrosisSpotRatio >= 32) {
     estimatedSeverity = "High";
-    predictedCondition =
-      cropHint === "Tomato"
-        ? "Late Blight (Phytophthora)"
-        : cropHint === "Onion"
-          ? "Purple Blotch"
-          : cropHint === "Wheat"
-            ? "Yellow Rust"
-            : "Foliar Blight";
-    confidenceScore = Math.min(97, 88 + Math.round(necrosisSpotRatio / 10));
+    predictedCondition = "Unverified Dark Lesion Signal (Requires Vision AI / Expert Review)";
+    requiresExpertReview = true;
   } else if (necrosisSpotRatio >= 16 || chlorosisYellowIndex >= 38) {
     estimatedSeverity = "Medium";
     predictedCondition =
       chlorosisYellowIndex >= 38
-        ? "Nitrogen / Micronutrient Chlorosis"
-        : "Early Stage Leaf Spot";
-    confidenceScore = Math.min(94, 84 + Math.round((necrosisSpotRatio + chlorosisYellowIndex) / 14));
+        ? "Unverified Yellowing / Chlorosis Signal (Requires Expert Review)"
+        : "Unverified Spot Stress Signal (Requires Expert Review)";
+    requiresExpertReview = true;
   } else if (chlorophyllIndex >= 55) {
     estimatedSeverity = "Healthy";
-    predictedCondition = "Healthy Foliage (No Significant Pathogens)";
-    confidenceScore = Math.min(98, 88 + Math.round(chlorophyllIndex / 10));
+    predictedCondition = "Healthy Green Foliage Signal (No Significant Stress Pixels)";
+    requiresExpertReview = false;
   }
 
   return {
@@ -63,7 +60,9 @@ function classifyFromIndices(
     isLeafLike,
     estimatedSeverity,
     predictedCondition,
-    confidenceScore,
+    confidenceScore: 0,
+    isDiagnostic: false,
+    requiresExpertReview,
     analysisMode,
   };
 }
@@ -80,7 +79,7 @@ export class FoliarMLClassifier {
   ): FoliarMLFeatures {
     const totalPixels = Math.min(Math.floor(rgba.length / 4), width * height);
     if (totalPixels <= 0) {
-      return classifyFromIndices(65, 18, 12, 50, true, cropHint, "heuristic_fallback");
+      return classifyFromIndices(0, 0, 0, 0, false, cropHint, "pixel_rgb_hsv");
     }
 
     const stride = Math.max(1, Math.floor(totalPixels / 8000));
@@ -187,6 +186,8 @@ export class FoliarMLClassifier {
         ? "Pixel Data Unavailable (Requires Browser Canvas or Vision AI)"
         : "Invalid Image Payload",
       confidenceScore: 0,
+      isDiagnostic: false,
+      requiresExpertReview: true,
       analysisMode: "heuristic_fallback",
     };
   }

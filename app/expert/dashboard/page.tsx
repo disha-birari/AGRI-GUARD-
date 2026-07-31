@@ -21,12 +21,15 @@ function ExpertDashboardInner() {
   const { d, isDark } = useTheme();
   const { user } = useAuth();
   const searchParams = useSearchParams();
-  const urlTab = searchParams.get("tab") === "chats" ? "chats" : "reviews";
+  const paramTab = searchParams.get("tab") || "overview";
+  const validTabs = ["overview", "new-cases", "assigned", "reviews", "chats", "library", "follow-ups", "performance"] as const;
+  type ExpertTab = (typeof validTabs)[number];
+  const urlTab: ExpertTab = (validTabs as readonly string[]).includes(paramTab) ? (paramTab as ExpertTab) : "overview";
   const [queue, setQueue] = useState<any[]>([]);
   const [activeReview, setActiveReview] = useState<any | null>(null);
   const [response, setResponse] = useState("");
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"reviews" | "chats">(urlTab);
+  const [tab, setTab] = useState<ExpertTab>(urlTab);
 
   useEffect(() => {
     setTab(urlTab);
@@ -142,23 +145,96 @@ function ExpertDashboardInner() {
         </div>
 
         {/* Tab Switcher */}
-        <div style={{ display: "flex", gap: 6, background: d.bgMuted, borderRadius: 10, padding: 4 }}>
-          <button 
-            onClick={() => setTab("reviews")} 
-            style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: tab === "reviews" ? d.card : "transparent", color: tab === "reviews" ? d.text : d.textMuted, fontFamily: PJS, fontWeight: 700, fontSize: 13, cursor: "pointer" }}
-          >
-            Review Queue ({pending.length})
-          </button>
-          <button 
-            onClick={() => setTab("chats")} 
-            style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: tab === "chats" ? d.card : "transparent", color: tab === "chats" ? d.text : d.textMuted, fontFamily: PJS, fontWeight: 700, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}
-          >
-            Live Farmer Chat <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#c4501a" }} />
-          </button>
+        <div style={{ display: "flex", gap: 4, flexWrap: "wrap", background: d.bgMuted, borderRadius: 10, padding: 4 }}>
+          {([
+            { id: "overview", label: "Overview" },
+            { id: "new-cases", label: `New (${pending.length})` },
+            { id: "assigned", label: "Assigned" },
+            { id: "reviews", label: "Diagnosis Review" },
+            { id: "chats", label: "Messages" },
+            { id: "library", label: "Advisory Library" },
+            { id: "follow-ups", label: `Follow-ups (${answered.length})` },
+            { id: "performance", label: "Performance" },
+          ] as { id: ExpertTab; label: string }[]).map((tItem) => (
+            <button
+              key={tItem.id}
+              onClick={() => setTab(tItem.id)}
+              style={{
+                padding: "7px 12px", borderRadius: 8, border: "none",
+                background: tab === tItem.id ? d.card : "transparent",
+                color: tab === tItem.id ? d.text : d.textMuted,
+                fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer",
+                display: "flex", alignItems: "center", gap: 6,
+              }}
+            >
+              {tItem.label}
+              {tItem.id === "chats" && <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#c4501a" }} />}
+            </button>
+          ))}
         </div>
       </div>
 
-      {tab === "reviews" ? (
+      {tab === "library" ? (
+        <Card d={d} isDark={isDark}>
+          <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 10px" }}>Advisory Library</p>
+          <p style={{ fontFamily: MRP, fontSize: 13.5, color: d.textSub, margin: "0 0 14px", lineHeight: 1.55 }}>
+            Reference validated, crop-specific, and label-compliant agronomic protocols before issuing chemical advice. Never issue dosage recommendations unless crop, diagnosis, location, product label, and pre-harvest interval are verified.
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12 }}>
+            {[
+              { title: "Non-Chemical Prevention First", note: "Sanitation, spacing, pruning, bio-agents, and moisture management." },
+              { title: "Label-Verified Chemical Check", note: "Confirm CIB&RC registration, crop match, concentration, and PPE." },
+              { title: "Pre-Harvest Interval (PHI)", note: "Verify longest active waiting period across all applied sprays." },
+            ].map((item) => (
+              <div key={item.title} style={{ padding: 14, borderRadius: 10, border: `1px solid ${d.border}`, background: d.bgAlt }}>
+                <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13.5, color: d.text, margin: "0 0 4px" }}>{item.title}</p>
+                <p style={{ fontFamily: MRP, fontSize: 12.5, color: d.textMuted, margin: 0 }}>{item.note}</p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : tab === "follow-ups" ? (
+        <Card d={d} isDark={isDark}>
+          <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 12px" }}>Follow-ups ({answered.length})</p>
+          {answered.length === 0 ? (
+            <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: 0 }}>No answered cases awaiting follow-up yet.</p>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {answered.map((q) => (
+                <div key={q.id} style={{ padding: 14, borderRadius: 10, border: `1px solid ${d.border}`, background: d.bgAlt }}>
+                  <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13.5, color: d.text, margin: "0 0 2px" }}>
+                    {q.farmer_name || q.farmer} · {q.crop}
+                  </p>
+                  <p style={{ fontFamily: MRP, fontSize: 12.5, color: d.textMuted, margin: "0 0 6px" }}>{q.date}</p>
+                  <p style={{ fontFamily: MRP, fontSize: 13, color: d.textSub, margin: 0 }}>{q.response}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      ) : tab === "performance" ? (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 14 }}>
+          {[
+            { label: "Total Cases Handled", val: queue.length, icon: MessageSquare, col: "#436464" },
+            { label: "Resolved Cases", val: answered.length, icon: CheckCircle, col: "#456348" },
+            { label: "Pending Queue", val: pending.length, icon: Clock, col: "#c4501a" },
+            {
+              label: "Resolution Rate",
+              val: queue.length > 0 ? `${Math.round((answered.length / queue.length) * 100)}%` : "—",
+              icon: AlertTriangle,
+              col: "#8b5e3c",
+            },
+          ].map((s) => (
+            <Card key={s.label} d={d} isDark={isDark} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div style={{ width: 36, height: 36, borderRadius: 10, background: `${s.col}14`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <s.icon size={17} color={s.col} />
+              </div>
+              <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 26, color: d.text, margin: 0 }}>{s.val}</p>
+              <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>{s.label}</p>
+            </Card>
+          ))}
+        </div>
+      ) : tab === "reviews" || tab === "overview" || tab === "new-cases" || tab === "assigned" ? (
         <>
           {/* Stats */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 14, marginBottom: 24 }}>
@@ -166,7 +242,12 @@ function ExpertDashboardInner() {
               { label: "Pending Review", val: pending.length,  icon: Clock,        col: "#c4501a" },
               { label: "Answered",       val: answered.length, icon: CheckCircle,  col: "#456348" },
               { label: "Total Queries",  val: queue.length,    icon: MessageSquare,col: "#436464" },
-              { label: "Avg. Conf.",     val: "89%",           icon: AlertTriangle,col: "#8b5e3c" },
+              {
+                label: "Avg. AI Conf.",
+                val: queue.length > 0 ? `${Math.round(queue.reduce((acc, q) => acc + (Number(q.conf) || 0), 0) / queue.length)}%` : "—",
+                icon: AlertTriangle,
+                col: "#8b5e3c",
+              },
             ].map((s, i) => (
               <Card key={i} d={d} isDark={isDark} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <div style={{ width: 36, height: 36, borderRadius: 10, background: `${s.col}14`, display: "flex", alignItems: "center", justifyContent: "center" }}>
