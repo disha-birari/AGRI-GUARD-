@@ -51,7 +51,7 @@ const ADMIN_NAV: NavItem[] = [
 const LANGS = ["English", "हिंदी", "தமிழ்", "తెలుగు", "मराठी"];
 
 export default function AppLayout({ children }: { children: ReactNode }) {
-  const { user, logout } = useAuth();
+  const { user, logout, loading } = useAuth();
   const { isDark, toggle, d } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
@@ -60,13 +60,17 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const [langOpen, setLangOpen] = useState(false);
 
   useEffect(() => {
-    if (!user) {
+    if (!loading && !user) {
       router.push("/login");
     }
-  }, [user, router]);
+  }, [loading, user, router]);
 
-  if (!user) {
-    return null;
+  if (loading || !user) {
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: d.bg, color: d.textMuted, fontFamily: MRP, fontSize: 14 }}>
+        Loading AgriGuard workspace…
+      </div>
+    );
   }
 
   const nav =

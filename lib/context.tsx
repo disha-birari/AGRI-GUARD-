@@ -41,7 +41,7 @@ export const useTheme = () => useContext(ThemeContext);
 
 export function Providers({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(!!supabase);
+  const [loading, setLoading] = useState(true);
   const [isDark, setIsDark] = useState(false);
 
   useEffect(() => {
@@ -51,6 +51,16 @@ export function Providers({ children }: { children: ReactNode }) {
   useEffect(() => {
     const client = supabase;
     if (!client) {
+      try {
+        const stored = window.localStorage.getItem("agriguard_user");
+        if (stored) {
+          setUser(JSON.parse(stored) as User);
+        }
+      } catch {
+        // Ignore storage read errors
+      } finally {
+        setLoading(false);
+      }
       return;
     }
 
@@ -125,10 +135,22 @@ export function Providers({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = (u: User) => setUser(u);
+  const login = (u: User) => {
+    setUser(u);
+    try {
+      window.localStorage.setItem("agriguard_user", JSON.stringify(u));
+    } catch {
+      // Ignore storage write errors
+    }
+  };
   const logout = async () => {
     if (supabase) {
       await supabase.auth.signOut();
+    }
+    try {
+      window.localStorage.removeItem("agriguard_user");
+    } catch {
+      // Ignore storage remove errors
     }
     setUser(null);
   };

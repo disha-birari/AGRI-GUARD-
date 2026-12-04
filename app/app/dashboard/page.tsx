@@ -317,7 +317,8 @@ export default function MainDashboard() {
         <Card>
           <SectionLabel>Digital Doctor · Recent Leaf Diagnosis</SectionLabel>
           <div style={{ display: "flex", gap: 14, alignItems: "flex-start", marginBottom: 12 }}>
-            <img src={`https://images.unsplash.com/${lastScan.img}?w=80&h=80&fit=crop&auto=format`} alt="" style={{ width: 60, height: 60, borderRadius: 10, objectFit: "cover", flexShrink: 0 }} />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`https://images.unsplash.com/${lastScan.img || "photo-1416879595882-3373a0480b5b"}?w=80&h=80&fit=crop&auto=format`} alt="" style={{ width: 60, height: 60, borderRadius: 10, objectFit: "cover", flexShrink: 0 }} />
             <div style={{ flex: 1 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 2 }}>
                 <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 15, color: d.text, margin: 0 }}>{lastScan.disease}</p>

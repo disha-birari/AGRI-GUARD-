@@ -358,24 +358,35 @@ export default function DirectMarketplacePage() {
               </div>
 
               {/* Transparent Bill Breakdown */}
-              <div style={{ padding: "12px 14px", borderRadius: 10, background: d.bgAlt, border: `1px solid ${d.border}` }}>
-                <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", margin: "0 0 6px" }}>Transparent Bill Breakdown</p>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontFamily: MRP, color: d.textSub, marginBottom: 2 }}>
-                  <span>Farmer Payout (100% Direct):</span>
-                  <strong>₹{Math.round(selectedBatch.farmerPricePerKg * (isSocietyGroup ? 0.9 : 1) * orderKg)}</strong>
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontFamily: MRP, color: d.textSub, marginBottom: 4 }}>
-                  <span>EV Eco-Delivery & Packaging (8%):</span>
-                  <span>₹{Math.round(selectedBatch.farmerPricePerKg * orderKg * 0.08)}</span>
-                </div>
-                <div style={{ borderTop: `1px solid ${d.border}`, paddingTop: 6, display: "flex", justifyContent: "space-between", fontSize: 14, fontFamily: PJS, fontWeight: 800, color: d.text }}>
-                  <span>Total Amount:</span>
-                  <span style={{ color: "#456348" }}>₹{Math.round(selectedBatch.farmerPricePerKg * (isSocietyGroup ? 0.9 : 1) * orderKg * 1.08)}</span>
-                </div>
-                <p style={{ fontFamily: MRP, fontSize: 11, color: "#456348", margin: "6px 0 0", fontWeight: 700 }}>
-                  🎉 You save ₹{Math.round((selectedBatch.supermarketPricePerKg - selectedBatch.farmerPricePerKg) * orderKg)} compared to supermarket retail!
-                </p>
-              </div>
+              {(() => {
+                const discountPct = isSocietyGroup ? (selectedBatch.societyGroupDiscountPercent || 10) : 0;
+                const unitPrice = selectedBatch.farmerPricePerKg * (1 - discountPct / 100);
+                const subtotal = Math.round(unitPrice * orderKg);
+                const fee = Math.round(subtotal * 0.08);
+                const total = subtotal + fee;
+                const retailTotal = Math.round(selectedBatch.supermarketPricePerKg * orderKg);
+                const savings = Math.max(0, retailTotal - total);
+                return (
+                  <div style={{ padding: "12px 14px", borderRadius: 10, background: d.bgAlt, border: `1px solid ${d.border}` }}>
+                    <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", margin: "0 0 6px" }}>Transparent Bill Breakdown</p>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontFamily: MRP, color: d.textSub, marginBottom: 2 }}>
+                      <span>Farmer Payout (100% Direct):</span>
+                      <strong>₹{subtotal}</strong>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontFamily: MRP, color: d.textSub, marginBottom: 4 }}>
+                      <span>EV Eco-Delivery & Packaging (8%):</span>
+                      <span>₹{fee}</span>
+                    </div>
+                    <div style={{ borderTop: `1px solid ${d.border}`, paddingTop: 6, display: "flex", justifyContent: "space-between", fontSize: 14, fontFamily: PJS, fontWeight: 800, color: d.text }}>
+                      <span>Total Amount:</span>
+                      <span style={{ color: "#456348" }}>₹{total}</span>
+                    </div>
+                    <p style={{ fontFamily: MRP, fontSize: 11, color: "#456348", margin: "6px 0 0", fontWeight: 700 }}>
+                      🎉 You save ₹{savings} compared to supermarket retail!
+                    </p>
+                  </div>
+                );
+              })()}
 
               <button 
                 type="submit" 

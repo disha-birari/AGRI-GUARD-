@@ -39,6 +39,7 @@ export default function MandiPro() {
   // EV Dispatch booking states
   const [bookingState, setBookingState] = useState<"idle" | "requesting" | "assigned" | "enroute">("idle");
   const [bookingEta, setBookingEta] = useState(8);
+  const [pickupTimeLabel, setPickupTimeLabel] = useState("");
 
   // Price fluctuations & Alert trigger checker
   useEffect(() => {
@@ -46,16 +47,6 @@ export default function MandiPro() {
       setTickerRates(prev => prev.map(rate => {
         const delta = Math.floor((Math.random() - 0.45) * 40); // slightly positive
         const nextPrice = rate.price + delta;
-
-        // Check alerts
-        alerts.forEach(alert => {
-          if (alert.crop === rate.crop && !alert.fired) {
-            if (nextPrice >= alert.targetPrice) {
-              alert.fired = true;
-              toast.success(`📈 PRICE ALERT HIT: ${rate.crop} at ${rate.mandi} surged to ₹${nextPrice}/qtl (Target: ₹${alert.targetPrice})!`);
-            }
-          }
-        });
 
         return {
           ...rate,
@@ -66,7 +57,24 @@ export default function MandiPro() {
     }, 8000);
 
     return () => clearInterval(interval);
-  }, [alerts]);
+  }, []);
+
+  useEffect(() => {
+    setAlerts(prev => {
+      let changed = false;
+      const next = prev.map(alert => {
+        if (alert.fired) return alert;
+        const match = tickerRates.find(r => r.crop === alert.crop && r.price >= alert.targetPrice);
+        if (match) {
+          changed = true;
+          toast.success(`📈 PRICE ALERT HIT: ${match.crop} at ${match.mandi} surged to ₹${match.price}/qtl (Target: ₹${alert.targetPrice})!`);
+          return { ...alert, fired: true };
+        }
+        return alert;
+      });
+      return changed ? next : prev;
+    });
+  }, [tickerRates]);
 
   // Simulated countdown for EV truck arrival
   useEffect(() => {
@@ -103,6 +111,7 @@ export default function MandiPro() {
     setTimeout(() => {
       setBookingState("assigned");
       setTimeout(() => {
+        setPickupTimeLabel(new Date(Date.now() + 8 * 60000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }));
         setBookingState("enroute");
       }, 3000);
     }, 3000);
@@ -375,7 +384,7 @@ export default function MandiPro() {
                         {m.name.split(",")[0]}
                       </p>
                       <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: 0 }}>
-                        {m.km} km · Transport: ₹{m.transportCostPerQtl}/qtl
+                        {m.km} km · Transport: ₹{m.transportCostPerQtl ?? Math.round((m.transportCost ?? 0) / qtl)}/qtl
                       </p>
                     </div>
                   );
@@ -507,7 +516,7 @@ export default function MandiPro() {
                   <div key={m.id || i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: 8, background: isBest ? "rgba(196,80,26,0.08)" : d.bgAlt, border: `1px solid ${isBest ? "rgba(196,80,26,0.25)" : d.border}` }}>
                     <div>
                       <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13, color: d.text, margin: "0 0 1px" }}>{m.name.split(",")[0]}</p>
-                      <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: 0 }}>Transport: -₹{Math.round(m.transportTotal)} ({m.km} km)</p>
+                      <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: 0 }}>Transport: -₹{Math.round(m.transportCost ?? m.transportTotal ?? 0)} ({m.km} km)</p>
                     </div>
                     <div style={{ textAlign: "right" }}>
                       <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 15, color: isBest ? "#c4501a" : d.text, margin: 0 }}>
@@ -584,7 +593,7 @@ export default function MandiPro() {
                   {bookingState === "enroute" && (
                     <div style={{ marginTop: 8, padding: 8, borderRadius: 6, background: "rgba(69,99,72,0.06)", border: "1px dashed rgba(69,99,72,0.25)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <span style={{ fontFamily: MRP, fontSize: 11, color: "#456348" }}>Estimated pickup:</span>
-                      <strong style={{ fontFamily: PJS, fontSize: 12, color: "#456348" }}>{new Date(Date.now() + bookingEta * 60000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</strong>
+                      <strong style={{ fontFamily: PJS, fontSize: 12, color: "#456348" }}>{pickupTimeLabel}</strong>
                     </div>
                   )}
                 </div>

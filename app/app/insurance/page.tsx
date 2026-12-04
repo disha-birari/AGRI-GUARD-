@@ -12,8 +12,8 @@ export default function CropInsuranceLossPage() {
   const { d, isDark } = useTheme();
   const { user } = useAuth();
 
-  const [perilType, setPerilType] = useState("Hailstorm Damage");
-  const [crop, setCrop] = useState("Tomato");
+  const [perilType, setPerilType] = useState("Hailstorm Damage (Lodging & Shatter)");
+  const [crop, setCrop] = useState("Tomato (Horticulture)");
   const [affectedAcres, setAffectedAcres] = useState(2.0);
   const [sumInsuredPerAcre, setSumInsuredPerAcre] = useState(45000);
   const [damageEstimatedPercent, setDamageEstimatedPercent] = useState(70);
@@ -21,6 +21,29 @@ export default function CropInsuranceLossPage() {
   const [claimGenerated, setClaimGenerated] = useState(false);
 
   const estimatedCompensation = Math.round((affectedAcres * sumInsuredPerAcre) * (damageEstimatedPercent / 100));
+
+  const handleDownloadDossier = () => {
+    const content = [
+      "AGRI-GUARD — PMFBY CROP LOSS CLAIM DOSSIER",
+      `Farmer: ${user?.name || "Ramesh Kumar"}`,
+      `Location: ${user?.village || "Igatpuri"}, ${user?.district || "Nashik"}, ${user?.state || "Maharashtra"}`,
+      `Coordinates: 19.9975° N, 73.7898° E`,
+      `Peril / Calamity: ${perilType}`,
+      `Insured Crop: ${crop}`,
+      `Damaged Area: ${affectedAcres} Acres`,
+      `Sum Insured / Acre: ₹${sumInsuredPerAcre.toLocaleString("en-IN")}`,
+      `Estimated Crop Loss: ${damageEstimatedPercent}%`,
+      `Estimated Compensation: ₹${estimatedCompensation.toLocaleString("en-IN")}`,
+      `Generated At: ${new Date().toISOString()}`,
+    ].join("\n");
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `PMFBY-Claim-Dossier-${crop.split(" ")[0].toLowerCase()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div>
@@ -114,8 +137,14 @@ export default function CropInsuranceLossPage() {
 
             <div style={{ padding: "14px 16px", borderRadius: 12, background: d.card, border: `1px solid ${d.border}`, marginBottom: 16 }}>
               <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", margin: "0 0 6px" }}>Geo-Tagged Telemetry Evidence</p>
+              {uploadedImage && (
+                <div style={{ marginBottom: 10, borderRadius: 10, overflow: "hidden", border: `1px solid ${d.border}`, height: 120 }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={uploadedImage} alt="Field damage evidence" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                </div>
+              )}
               <p style={{ fontFamily: MRP, fontSize: 12, color: d.textSub, margin: "0 0 3px" }}>
-                📍 Coordinates: <strong>19.9975° N, 73.7898° E (Nashik, MH)</strong>
+                📍 Coordinates: <strong>19.9975° N, 73.7898° E ({user?.district || "Nashik"}, MH)</strong>
               </p>
               <p style={{ fontFamily: MRP, fontSize: 12, color: d.textSub, margin: "0 0 3px" }}>
                 🌦️ Weather Satellite Stamp: <strong>Unseasonal hail recorded (42mm rain)</strong>
@@ -124,14 +153,39 @@ export default function CropInsuranceLossPage() {
                 ✓ Pre-filled for PMFBY Portal / Agriculture Insurance Company (AIC)
               </p>
             </div>
+
+            {claimGenerated && (
+              <div style={{ padding: "12px 14px", borderRadius: 10, background: "rgba(69,99,72,0.12)", border: "1px solid rgba(69,99,72,0.3)", marginBottom: 14, display: "flex", alignItems: "center", gap: 8 }}>
+                <CheckCircle size={16} color="#456348" />
+                <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 12, color: "#456348", margin: 0 }}>
+                  Dossier Ready for {user?.name || "Farmer"} — Ref #PMFBY-{Math.round(estimatedCompensation / 100)}
+                </p>
+              </div>
+            )}
           </div>
 
-          <div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <label style={{ width: "100%", padding: "9px 12px", borderRadius: 8, border: `1px dashed ${d.border}`, background: d.card, color: d.textSub, fontFamily: MRP, fontWeight: 600, fontSize: 12, cursor: "pointer", textAlign: "center", boxSizing: "border-box" }}>
+              <Camera size={14} style={{ display: "inline", marginRight: 6, verticalAlign: "middle" }} />
+              Upload Geo-Tagged Field Photo
+              <input
+                type="file"
+                accept="image/*"
+                style={{ display: "none" }}
+                onChange={e => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onloadend = () => setUploadedImage(reader.result as string);
+                  reader.readAsDataURL(file);
+                }}
+              />
+            </label>
             <button 
-              onClick={() => alert("PMFBY Claim Dossier PDF downloaded successfully!")}
+              onClick={handleDownloadDossier}
               style={{ width: "100%", padding: "12px", borderRadius: 8, background: "#456348", color: "#fff", border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
             >
-              <Download size={15} />Download Official Claim PDF
+              <Download size={15} />Download Official Claim Dossier
             </button>
           </div>
         </div>

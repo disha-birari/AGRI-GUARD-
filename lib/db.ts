@@ -51,21 +51,37 @@ let localVoiceLogs = [...VOICE_LOGS];
 let localNotifications = [...NOTIFICATIONS];
 let localExpertQueue = [...EXPERT_QUEUE];
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function normalizeUuid(id?: string | null): string | null {
+  return id && UUID_REGEX.test(id) ? id : null;
+}
+
+function formatDateLabel(iso?: string): string {
+  if (!iso) return new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
 export const db = {
   // --- SCANS ---
   async getScans(userId?: string): Promise<any[]> {
     if (!supabase) {
-      console.log("Supabase not configured. Returning local mock scans.");
       return localScans;
     }
     try {
+      const validUid = normalizeUuid(userId);
       let query = supabase.from("scans").select("*").order("created_at", { ascending: false });
-      if (userId) {
-        query = query.eq("user_id", userId);
+      if (validUid) {
+        query = query.or(`user_id.eq.${validUid},user_id.is.null`);
       }
       const { data, error } = await query;
       if (error) throw error;
-      return data || [];
+      return (data || []).map((row: any) => ({
+        ...row,
+        date: row.date || formatDateLabel(row.created_at),
+      }));
     } catch (err) {
       console.warn("Error fetching scans from Supabase. Falling back to local data.", err);
       return localScans;
@@ -83,9 +99,10 @@ export const db = {
       return newScan;
     }
     try {
-      const { data, error } = await supabase.from("scans").insert([scan]).select().single();
+      const payload = { ...scan, user_id: normalizeUuid(scan.user_id) };
+      const { data, error } = await supabase.from("scans").insert([payload]).select().single();
       if (error) throw error;
-      return data;
+      return { ...data, date: formatDateLabel(data?.created_at) };
     } catch (err) {
       console.warn("Error saving scan to Supabase. Saving locally.", err);
       localScans = [newScan as any, ...localScans];
@@ -99,13 +116,17 @@ export const db = {
       return localVoiceLogs;
     }
     try {
+      const validUid = normalizeUuid(userId);
       let query = supabase.from("voice_logs").select("*").order("created_at", { ascending: false });
-      if (userId) {
-        query = query.eq("user_id", userId);
+      if (validUid) {
+        query = query.or(`user_id.eq.${validUid},user_id.is.null`);
       }
       const { data, error } = await query;
       if (error) throw error;
-      return data || [];
+      return (data || []).map((row: any) => ({
+        ...row,
+        date: row.date || formatDateLabel(row.created_at),
+      }));
     } catch (err) {
       console.warn("Error fetching voice logs. Falling back to local.", err);
       return localVoiceLogs;
@@ -123,9 +144,10 @@ export const db = {
       return newLog;
     }
     try {
-      const { data, error } = await supabase.from("voice_logs").insert([log]).select().single();
+      const payload = { ...log, user_id: normalizeUuid(log.user_id) };
+      const { data, error } = await supabase.from("voice_logs").insert([payload]).select().single();
       if (error) throw error;
-      return data;
+      return { ...data, date: formatDateLabel(data?.created_at) };
     } catch (err) {
       console.warn("Error saving voice log. Saving locally.", err);
       localVoiceLogs = [newLog as any, ...localVoiceLogs];
@@ -139,13 +161,17 @@ export const db = {
       return localNotifications;
     }
     try {
+      const validUid = normalizeUuid(userId);
       let query = supabase.from("notifications").select("*").order("created_at", { ascending: false });
-      if (userId) {
-        query = query.eq("user_id", userId);
+      if (validUid) {
+        query = query.or(`user_id.eq.${validUid},user_id.is.null`);
       }
       const { data, error } = await query;
       if (error) throw error;
-      return data || [];
+      return (data || []).map((row: any) => ({
+        ...row,
+        time: row.time || formatDateLabel(row.created_at),
+      }));
     } catch (err) {
       console.warn("Error fetching notifications. Falling back to local.", err);
       return localNotifications;
@@ -176,7 +202,10 @@ export const db = {
     try {
       const { data, error } = await supabase.from("expert_queries").select("*").order("created_at", { ascending: false });
       if (error) throw error;
-      return data || [];
+      return (data || []).map((row: any) => ({
+        ...row,
+        date: row.date || formatDateLabel(row.created_at),
+      }));
     } catch (err) {
       console.warn("Error fetching expert queue. Falling back to local.", err);
       return localExpertQueue;
@@ -194,13 +223,65 @@ export const db = {
       return newQuery;
     }
     try {
-      const { data, error } = await supabase.from("expert_queries").insert([query]).select().single();
+      const payload = { ...query, farmer_id: normalizeUuid(query.farmer_id) };
+      const { data, error } = await supabase.from("expert_queries").insert([payload]).select().single();
       if (error) throw error;
-      return data;
+      return { ...data, date: formatDateLabel(data?.created_at) };
     } catch (err) {
       console.warn("Error saving expert query. Saving locally.", err);
       localExpertQueue = [newQuery as any, ...localExpertQueue];
       return newQuery;
+    }
+  },
+
+  async updateExpertQueryStatus(id: string, status: "pending" | "answered"): Promise<boolean> {
+    localExpertQueue = localExpertQueue.map(q => q.id === id ? { ...q, status } : q);
+    if (!supabase || !normalizeUuid(id)) {
+      return true;
+    }
+    try {
+      const { error } = await supabase.from("expert_queries").update({ status }).eq("id", id);
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.warn("Error updating expert query status locally.", err);
+      return true;
+    }
+  },
+
+  async updateProfile(userId: string, updates: {
+    name?: string;
+    phone?: string;
+    state?: string;
+    district?: string;
+    village?: string;
+    farmSize?: string;
+    language?: string;
+    crops?: string[];
+  }): Promise<boolean> {
+    const validUid = normalizeUuid(userId);
+    if (!supabase || !validUid) {
+      return true;
+    }
+    try {
+      const { error } = await supabase
+        .from("profiles")
+        .update({
+          name: updates.name,
+          phone: updates.phone || null,
+          state: updates.state || null,
+          district: updates.district || null,
+          village: updates.village || null,
+          farm_size: updates.farmSize || null,
+          language: updates.language || "en",
+          crops: updates.crops || [],
+        })
+        .eq("id", validUid);
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.warn("Error updating profile in Supabase.", err);
+      return false;
     }
   },
 

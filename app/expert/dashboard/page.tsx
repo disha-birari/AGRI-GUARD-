@@ -102,14 +102,7 @@ export default function ExpertDashboard() {
     setQueue(q => q.map(item => item.id === activeReview.id ? { ...item, status: "answered" } : item));
 
     try {
-      await db.createExpertQuery({
-        farmer_name: activeReview.farmer_name || activeReview.farmer || "Farmer",
-        crop: activeReview.crop,
-        disease: activeReview.disease,
-        conf: activeReview.conf,
-        query: activeReview.query,
-        status: "answered"
-      });
+      await db.updateExpertQueryStatus(activeReview.id, "answered");
     } catch (e) {
       console.error(e);
     }
@@ -167,7 +160,10 @@ export default function ExpertDashboard() {
             {/* Pending queue */}
             <Card d={d} isDark={isDark}>
               <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 16px" }}>Pending Reviews ({pending.length})</p>
-              {pending.length === 0 && (
+              {loading && (
+                <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: "0 0 12px" }}>Loading review queue…</p>
+              )}
+              {!loading && pending.length === 0 && (
                 <div style={{ textAlign: "center", padding: "24px 0" }}>
                   <CheckCircle size={28} color="#456348" style={{ margin: "0 auto 8px" }} />
                   <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: 0 }}>All caught up! No pending reviews.</p>
@@ -256,7 +252,7 @@ export default function ExpertDashboard() {
         </>
       ) : (
         /* Live consultations Chat Dashboard */
-        <div style={{ display: "grid", gridTemplateColumns: "1fr", lgGridTemplateColumns: "240px 1fr" } as any} className="grid lg:grid-cols-[240px_1fr] gap-4 min-h-[460px]">
+        <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-4 min-h-[460px]">
           {/* Farmer lists sidebar */}
           <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
             <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", letterSpacing: "0.05em", margin: "0 0 4px" }}>Active Discussions</p>

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { User, MapPin, Leaf, Phone, Mail, Save, LogOut, Globe, Edit3 } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
+import { db } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
 
 const LANGS = [["en","English"],["hi","हिंदी"],["ta","தமிழ்"],["te","తెలుగు"],["mr","मराठी"],["pa","ਪੰਜਾਬੀ"]];
@@ -26,12 +27,27 @@ export default function Profile() {
     crops:     user?.crops ?? [],
   });
 
+  useEffect(() => {
+    if (!user) return;
+    setForm({
+      name: user.name ?? "",
+      phone: user.phone ?? "",
+      state: user.state ?? "",
+      district: user.district ?? "",
+      village: user.village ?? "",
+      farmSize: user.farmSize ?? "",
+      language: user.language ?? "en",
+      crops: user.crops ?? [],
+    });
+  }, [user]);
+
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }));
   const toggleCrop = (c: string) => setForm(f => ({ ...f, crops: f.crops.includes(c) ? f.crops.filter(x => x !== c) : [...f.crops, c] }));
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (user) {
       login({ ...user, ...form });
+      await db.updateProfile(user.id, form);
     }
     setSaved(true);
     setEditing(false);

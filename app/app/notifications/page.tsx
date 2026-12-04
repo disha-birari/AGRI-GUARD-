@@ -27,7 +27,6 @@ export default function NotificationsAndCommunityAlerts() {
   const [filter, setFilter] = useState<Filter>("all");
   const [notifs, setNotifs] = useState<any[]>([]);
   const [communityAlerts, setCommunityAlerts] = useState<any[]>(COMMUNITY_ALERTS);
-  const [_loading, setLoading] = useState(true);
   const [userCoords, setUserCoords] = useState({ lat: 19.9975, lon: 73.7898 });
   const [hoveredAlert, setHoveredAlert] = useState<any | null>(null);
 
@@ -67,8 +66,6 @@ export default function NotificationsAndCommunityAlerts() {
         }
       } catch (err) {
         console.error("Failed to fetch community outbreaks", err);
-      } finally {
-        if (active) setLoading(false);
       }
     }
     fetchOutbreaks();
@@ -129,7 +126,7 @@ export default function NotificationsAndCommunityAlerts() {
 
   const FILTERS: { id: Filter; label: string }[] = [
     { id: "all",       label: `All Alerts (${notifs.length})` },
-    { id: "community", label: `🚨 Disease Near You (${COMMUNITY_ALERTS.length})` },
+    { id: "community", label: `🚨 Disease Near You (${communityAlerts.length})` },
     { id: "unread",    label: `Unread (${unread})` },
     { id: "weather",   label: "Weather" },
     { id: "price",     label: "Market" },
@@ -151,7 +148,7 @@ export default function NotificationsAndCommunityAlerts() {
               Community Alerts & Notifications
             </h1>
             <p style={{ fontFamily: MRP, fontSize: 14, color: d.textMuted, margin: 0 }}>
-              Geo-fenced disease outbreak warnings within 25 km of {user?.district || "Nashik"} + Weather & Mandi updates.
+              Geo-fenced disease outbreak warnings within 35 km of {user?.district || "Nashik"} + Weather & Mandi updates.
             </p>
           </div>
           {unread > 0 && (
@@ -168,7 +165,7 @@ export default function NotificationsAndCommunityAlerts() {
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <Radar size={20} color="#ba1a1a" />
             <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 18, color: d.text, margin: 0 }}>
-              Live Outbreak Radar: Disease Near You (25 km Radius)
+              Live Outbreak Radar: Disease Near You (35 km Radius)
             </h2>
           </div>
           <span style={{ fontFamily: MRP, fontWeight: 800, fontSize: 11, color: "#ba1a1a", background: "rgba(186,26,26,0.15)", padding: "3px 10px", borderRadius: 999 }}>
@@ -188,7 +185,7 @@ export default function NotificationsAndCommunityAlerts() {
           }
         `}</style>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr", lgGridTemplateColumns: "240px 1fr" } as any} className="grid lg:grid-cols-[240px_1fr] gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-6">
           {/* Visual Radar Sweep Screen */}
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", background: "#050f07", border: "2px solid #1f3b25", borderRadius: 14, padding: "16px 12px", position: "relative", overflow: "hidden", minHeight: 240, justifyContent: "center" }}>
             <div style={{ position: "relative", width: 200, height: 200, borderRadius: "50%", border: "2px solid #2e5c38", background: "radial-gradient(circle, #0c2011 0%, #050d06 100%)" }}>
@@ -236,8 +233,6 @@ export default function NotificationsAndCommunityAlerts() {
                 }
                 const cx = 100 + x;
                 const cy = 100 - y; // SVG y points down
-
-                const _isHovered = hoveredAlert?.id === alert.id;
 
                 return (
                   <div 
@@ -375,7 +370,7 @@ export default function NotificationsAndCommunityAlerts() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
                     <p style={{ fontFamily: PJS, fontWeight: !n.read ? 800 : 700, fontSize: 14, color: d.text, margin: 0 }}>{n.title}</p>
-                    <span style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, flexShrink: 0 }}>{n.time}</span>
+                    <span style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, flexShrink: 0 }}>{n.time || n.date || "Recent"}</span>
                   </div>
                   <p style={{ fontFamily: MRP, fontSize: 13, color: d.textSub, margin: "0 0 8px", lineHeight: 1.5 }}>{n.msg}</p>
                   <div style={{ display: "flex", gap: 8 }}>

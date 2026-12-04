@@ -35,15 +35,30 @@ export default function Login() {
         if (authErr) throw authErr;
 
         if (authData?.user) {
-          const { data: profile, error: profileErr } = await supabase
+          const { data: profile } = await supabase
             .from("profiles")
-            .select("role")
+            .select("*")
             .eq("id", authData.user.id)
-            .single();
-          
-          if (profileErr) throw profileErr;
+            .maybeSingle();
 
-          const dest = profile?.role === "expert" ? "/expert/dashboard" : profile?.role === "admin" ? "/admin/dashboard" : "/app/dashboard";
+          const role = (profile?.role || authData.user.user_metadata?.role || "farmer") as "farmer" | "expert" | "admin";
+          const name = profile?.name || authData.user.user_metadata?.name || "Farmer";
+          login({
+            id: authData.user.id,
+            name,
+            email: profile?.email || authData.user.email || email,
+            role,
+            avatar: profile?.avatar || name.slice(0, 2).toUpperCase(),
+            language: profile?.language || "en",
+            phone: profile?.phone || undefined,
+            state: profile?.state || undefined,
+            district: profile?.district || undefined,
+            village: profile?.village || undefined,
+            farmSize: profile?.farm_size || undefined,
+            crops: profile?.crops || undefined,
+          });
+
+          const dest = role === "expert" ? "/expert/dashboard" : role === "admin" ? "/admin/dashboard" : "/app/dashboard";
           router.push(dest);
         }
       } catch (err: any) {

@@ -121,6 +121,7 @@ export async function GET(req: NextRequest) {
         demand: demandStatus,
         grossRevenue,
         transportCost,
+        transportCostPerQtl: Math.round(distanceKm * mandi.transportCostPerQtlKm),
         netRevenue: Math.round(netRevenue),
         arrivalVolumeTons: Math.round(300 + Math.random() * 400),
       };
