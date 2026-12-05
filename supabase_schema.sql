@@ -173,7 +173,172 @@ create policy "Farmers can insert queries." on public.expert_queries
 create policy "Experts can update queries." on public.expert_queries
   for update using (auth.role() = 'authenticated');
 
--- 9. Trigger for Automatic Profile Creation on auth.users Signup
+-- 9. Kisan-to-Kitchen Direct Batches & Pre-Orders
+create table if not exists public.direct_batches (
+  id text primary key,
+  farmer_id uuid references public.profiles(id) on delete set null,
+  farmer_name text not null,
+  farmer_village text,
+  farmer_district text,
+  farmer_phone text,
+  crop text not null,
+  variety text,
+  harvest_schedule text,
+  hours_from_harvest integer default 8,
+  available_kg numeric not null,
+  min_order_kg numeric default 5,
+  farmer_price_per_kg numeric not null,
+  mandi_distress_price_per_kg numeric,
+  supermarket_price_per_kg numeric,
+  bio_certification text,
+  pesticide_free_days integer default 30,
+  rating numeric default 5.0,
+  reviews_count integer default 0,
+  image text,
+  society_group_discount_percent numeric default 10,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.direct_batches enable row level security;
+
+create policy "Direct batches are publicly readable." on public.direct_batches
+  for select using (true);
+
+create policy "Authenticated users can insert direct batches." on public.direct_batches
+  for insert with check (auth.role() = 'authenticated');
+
+create policy "Authenticated users can update direct batches." on public.direct_batches
+  for update using (auth.role() = 'authenticated');
+
+create table if not exists public.direct_orders (
+  id text primary key,
+  batch_id text references public.direct_batches(id) on delete set null,
+  buyer_id uuid references public.profiles(id) on delete set null,
+  customer_name text,
+  customer_phone text,
+  customer_address text,
+  order_kg numeric not null,
+  total_amount numeric not null,
+  status text default 'Harvest Confirmed & Escrow Locked',
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.direct_orders enable row level security;
+
+create policy "Users can view their own direct orders." on public.direct_orders
+  for select using (auth.uid() = buyer_id);
+
+create policy "Authenticated users can place direct orders." on public.direct_orders
+  for insert with check (auth.uid() = buyer_id or buyer_id is null);
+
+-- 10. Krishi-Share Machinery Listings & Bookings
+create table if not exists public.machinery_listings (
+  id text primary key,
+  owner_id uuid references public.profiles(id) on delete set null,
+  name text not null,
+  category text not null,
+  owner_name text not null,
+  owner_village text,
+  owner_phone text,
+  distance_km numeric default 5,
+  rate_type text check (rate_type in ('per_hour', 'per_acre')) not null,
+  rate_amount numeric not null,
+  rating numeric default 4.8,
+  completed_bookings integer default 0,
+  available_from text default 'Available Today',
+  specs text,
+  driver_included boolean default true,
+  image text,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.machinery_listings enable row level security;
+
+create policy "Machinery listings are publicly readable." on public.machinery_listings
+  for select using (true);
+
+create table if not exists public.machinery_bookings (
+  id text primary key,
+  machinery_id text references public.machinery_listings(id) on delete set null,
+  farmer_id uuid references public.profiles(id) on delete set null,
+  farmer_name text,
+  farmer_phone text,
+  booking_date text,
+  units_requested numeric not null,
+  total_estimated_cost numeric not null,
+  status text default 'Confirmed (Owner Dispatched)',
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.machinery_bookings enable row level security;
+
+create policy "Users can view their own machinery bookings." on public.machinery_bookings
+  for select using (auth.uid() = farmer_id);
+
+create policy "Authenticated users can create machinery bookings." on public.machinery_bookings
+  for insert with check (auth.uid() = farmer_id or farmer_id is null);
+
+-- 11. Live Farmer-Expert Chat Messages
+create table if not exists public.chat_messages (
+  id text primary key,
+  farmer_id text not null,
+  sender text check (sender in ('farmer', 'expert')) not null,
+  sender_name text not null,
+  text text not null,
+  timestamp text not null,
+  crop text,
+  disease text,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.chat_messages enable row level security;
+
+create policy "Authenticated users can read chat messages." on public.chat_messages
+  for select using (auth.role() = 'authenticated');
+
+create policy "Authenticated users can post chat messages." on public.chat_messages
+  for insert with check (auth.role() = 'authenticated');
+
+-- 12. Community Outbreaks Radar
+create table if not exists public.community_outbreaks (
+  id text primary key,
+  reported_by uuid references public.profiles(id) on delete set null,
+  crop text not null,
+  disease text not null,
+  lat numeric not null,
+  lon numeric not null,
+  location text not null,
+  severity text not null,
+  cases integer default 1,
+  advice text,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.community_outbreaks enable row level security;
+
+create policy "Community outbreaks are publicly readable." on public.community_outbreaks
+  for select using (true);
+
+create policy "Authenticated users can report outbreaks." on public.community_outbreaks
+  for insert with check (auth.role() = 'authenticated');
+
+-- 13. Smart Drip Irrigation Logs
+create table if not exists public.irrigation_logs (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references public.profiles(id) on delete cascade not null,
+  crop text not null,
+  farm_acres numeric not null,
+  liters_applied numeric not null,
+  duration_minutes numeric not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.irrigation_logs enable row level security;
+
+create policy "Users can manage their own irrigation logs." on public.irrigation_logs
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- 14. Trigger for Automatic Profile Creation on auth.users Signup
 create or replace function public.handle_new_user()
 returns trigger as $$
 begin

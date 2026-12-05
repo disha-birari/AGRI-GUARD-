@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { supabase } from "@/lib/supabase";
 
 export interface ChatMessage {
   id: string;
@@ -11,7 +12,6 @@ export interface ChatMessage {
   disease?: string;
 }
 
-// Per-farmer chat store (persists for the server session; wire to Supabase chat_messages in production)
 const chatMessages: ChatMessage[] = [];
 
 export async function GET(req: NextRequest) {
@@ -19,17 +19,50 @@ export async function GET(req: NextRequest) {
   const farmerId = searchParams.get("farmerId");
   const all = searchParams.get("all") === "true";
 
-  const filtered = all || !farmerId
-    ? chatMessages
-    : chatMessages.filter(m => m.farmerId === farmerId);
+  let sourceList: ChatMessage[] = chatMessages;
 
-  // Build unique farmer threads for Expert Portal
-  const threadMap = new Map<string, { farmerId: string; farmerName: string; lastMessage: string; timestamp: string; crop?: string }>();
-  for (const m of chatMessages) {
+  if (supabase) {
+    try {
+      let query = supabase
+        .from("chat_messages")
+        .select("*")
+        .order("created_at", { ascending: true });
+      if (!all && farmerId) {
+        query = query.eq("farmer_id", farmerId);
+      }
+      const { data, error } = await query;
+      if (!error && data) {
+        sourceList = data.map((row: any) => ({
+          id: row.id,
+          farmerId: row.farmer_id,
+          sender: row.sender,
+          senderName: row.sender_name,
+          text: row.text,
+          timestamp: row.timestamp,
+          crop: row.crop || undefined,
+          disease: row.disease || undefined,
+        }));
+      }
+    } catch {
+      // Fallback to in-memory list
+    }
+  }
+
+  const filtered =
+    all || !farmerId ? sourceList : sourceList.filter(m => m.farmerId === farmerId);
+
+  const threadMap = new Map<
+    string,
+    { farmerId: string; farmerName: string; lastMessage: string; timestamp: string; crop?: string }
+  >();
+  for (const m of sourceList) {
     if (m.sender === "farmer" || !threadMap.has(m.farmerId)) {
       threadMap.set(m.farmerId, {
         farmerId: m.farmerId,
-        farmerName: m.sender === "farmer" ? m.senderName : threadMap.get(m.farmerId)?.farmerName || "Farmer",
+        farmerName:
+          m.sender === "farmer"
+            ? m.senderName
+            : threadMap.get(m.farmerId)?.farmerName || "Farmer",
         lastMessage: m.text,
         timestamp: m.timestamp,
         crop: m.crop || threadMap.get(m.farmerId)?.crop,
@@ -69,7 +102,26 @@ export async function POST(req: NextRequest) {
       disease,
     };
 
-    chatMessages.push(newMessage);
+    if (supabase) {
+      try {
+        await supabase.from("chat_messages").insert([
+          {
+            id: newMessage.id,
+            farmer_id: newMessage.farmerId,
+            sender: newMessage.sender,
+            sender_name: newMessage.senderName,
+            text: newMessage.text,
+            timestamp: newMessage.timestamp,
+            crop: newMessage.crop || null,
+            disease: newMessage.disease || null,
+          },
+        ]);
+      } catch {
+        chatMessages.push(newMessage);
+      }
+    } else {
+      chatMessages.push(newMessage);
+    }
 
     return NextResponse.json({
       success: true,

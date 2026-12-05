@@ -29,10 +29,11 @@ export default function ConsultationPage() {
     }
   };
 
+  const farmerId = user?.id || "guest";
+
   const fetchMessages = useCallback(async () => {
     try {
-      const fid = user?.id || "guest";
-      const res = await fetch(`/api/chat?farmerId=${encodeURIComponent(fid)}`);
+      const res = await fetch(`/api/chat?farmerId=${encodeURIComponent(farmerId)}`);
       if (res.ok) {
         const json = await res.json();
         setMessages(json.messages || []);
@@ -42,7 +43,7 @@ export default function ConsultationPage() {
     } finally {
       setLoading(false);
     }
-  }, [user?.id]);
+  }, [farmerId]);
 
   // Poll chat messages every 2 seconds
   useEffect(() => {

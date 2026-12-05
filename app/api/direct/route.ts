@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { supabase } from "@/lib/supabase";
 
 export interface DirectHarvestBatch {
   id: string;
@@ -125,7 +126,45 @@ export async function GET(req: NextRequest) {
     const filterCrop = searchParams.get("crop");
     const isOrganicOnly = searchParams.get("organic") === "true";
 
-    let filtered = [...LIVE_HARVEST_BATCHES];
+    let sourceBatches: DirectHarvestBatch[] = [...LIVE_HARVEST_BATCHES];
+
+    if (supabase) {
+      try {
+        const { data, error } = await supabase
+          .from("direct_batches")
+          .select("*")
+          .order("created_at", { ascending: false });
+        if (!error && data && data.length > 0) {
+          sourceBatches = data.map((r: any) => ({
+            id: r.id,
+            farmerId: r.farmer_id || "f-user",
+            farmerName: r.farmer_name,
+            farmerVillage: r.farmer_village || "Nashik",
+            farmerDistrict: r.farmer_district || "Nashik",
+            farmerPhone: r.farmer_phone || "",
+            crop: r.crop,
+            variety: r.variety || "",
+            harvestSchedule: r.harvest_schedule || "Tomorrow Morning",
+            hoursFromHarvest: r.hours_from_harvest || 8,
+            availableKg: Number(r.available_kg),
+            minOrderKg: Number(r.min_order_kg || 5),
+            farmerPricePerKg: Number(r.farmer_price_per_kg),
+            mandiDistressPricePerKg: Number(r.mandi_distress_price_per_kg || 10),
+            supermarketPricePerKg: Number(r.supermarket_price_per_kg || 50),
+            bioCertification: r.bio_certification || "100% Organic",
+            pesticideFreeDays: r.pesticide_free_days || 30,
+            rating: Number(r.rating || 5.0),
+            reviewsCount: r.reviews_count || 0,
+            image: r.image || "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=600&auto=format&fit=crop",
+            societyGroupDiscountPercent: Number(r.society_group_discount_percent || 10),
+          }));
+        }
+      } catch {
+        // Fallback to local array
+      }
+    }
+
+    let filtered = sourceBatches;
 
     if (filterCrop && filterCrop !== "All") {
       filtered = filtered.filter(b => b.crop.toLowerCase().includes(filterCrop.toLowerCase()));
@@ -181,7 +220,36 @@ export async function POST(req: NextRequest) {
         societyGroupDiscountPercent: Number(body.societyGroupDiscountPercent) || 10
       };
 
-      LIVE_HARVEST_BATCHES.unshift(newBatch);
+      if (supabase) {
+        try {
+          await supabase.from("direct_batches").insert([
+            {
+              id: newBatch.id,
+              farmer_name: newBatch.farmerName,
+              farmer_village: newBatch.farmerVillage,
+              farmer_district: newBatch.farmerDistrict,
+              farmer_phone: newBatch.farmerPhone,
+              crop: newBatch.crop,
+              variety: newBatch.variety,
+              harvest_schedule: newBatch.harvestSchedule,
+              hours_from_harvest: newBatch.hoursFromHarvest,
+              available_kg: newBatch.availableKg,
+              min_order_kg: newBatch.minOrderKg,
+              farmer_price_per_kg: newBatch.farmerPricePerKg,
+              mandi_distress_price_per_kg: newBatch.mandiDistressPricePerKg,
+              supermarket_price_per_kg: newBatch.supermarketPricePerKg,
+              bio_certification: newBatch.bioCertification,
+              pesticide_free_days: newBatch.pesticideFreeDays,
+              image: newBatch.image,
+              society_group_discount_percent: newBatch.societyGroupDiscountPercent,
+            },
+          ]);
+        } catch {
+          LIVE_HARVEST_BATCHES.unshift(newBatch);
+        }
+      } else {
+        LIVE_HARVEST_BATCHES.unshift(newBatch);
+      }
 
       return NextResponse.json({
         success: true,
@@ -242,6 +310,29 @@ export async function POST(req: NextRequest) {
       status: "Harvest Confirmed & Escrow Locked",
       createdAt: new Date().toISOString()
     };
+
+    if (supabase) {
+      try {
+        await supabase.from("direct_orders").insert([
+          {
+            id: orderReceipt.orderId,
+            batch_id: batch.id,
+            customer_name: customerName || null,
+            customer_phone: customerPhone || null,
+            customer_address: customerAddress || null,
+            order_kg: orderKg,
+            total_amount: totalAmount,
+            status: orderReceipt.status,
+          },
+        ]);
+        await supabase
+          .from("direct_batches")
+          .update({ available_kg: batch.availableKg })
+          .eq("id", batch.id);
+      } catch {
+        // Ignore if Supabase not active
+      }
+    }
 
     return NextResponse.json({
       success: true,

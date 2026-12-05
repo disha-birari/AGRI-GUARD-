@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { supabase } from "@/lib/supabase";
 
 export interface MachineryItem {
   id: string;
@@ -94,7 +95,35 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const category = searchParams.get("category");
 
-    let items = [...MACHINERY_LISTINGS];
+    let items: MachineryItem[] = [...MACHINERY_LISTINGS];
+
+    if (supabase) {
+      try {
+        const { data, error } = await supabase.from("machinery_listings").select("*");
+        if (!error && data && data.length > 0) {
+          items = data.map((r: any) => ({
+            id: r.id,
+            name: r.name,
+            category: r.category,
+            ownerName: r.owner_name,
+            ownerVillage: r.owner_village || "",
+            ownerPhone: r.owner_phone || "",
+            distanceKm: Number(r.distance_km || 5),
+            rateType: r.rate_type,
+            rateAmount: Number(r.rate_amount),
+            rating: Number(r.rating || 4.8),
+            completedBookings: r.completed_bookings || 0,
+            availableFrom: r.available_from || "Available Today",
+            specs: r.specs || "",
+            driverIncluded: r.driver_included !== false,
+            image: r.image || "",
+          }));
+        }
+      } catch {
+        // Fallback to local listings
+      }
+    }
+
     if (category && category !== "All") {
       items = items.filter(m => m.category === category);
     }
@@ -126,6 +155,25 @@ export async function POST(req: NextRequest) {
       status: "Confirmed (Owner Dispatched)",
       createdAt: new Date().toISOString()
     };
+
+    if (supabase) {
+      try {
+        await supabase.from("machinery_bookings").insert([
+          {
+            id: bookingReceipt.bookingId,
+            machinery_id: machineryId,
+            farmer_name: farmerName || null,
+            farmer_phone: farmerPhone || null,
+            booking_date: bookingDate || null,
+            units_requested: unitsRequested,
+            total_estimated_cost: totalEstimatedCost,
+            status: bookingReceipt.status,
+          },
+        ]);
+      } catch {
+        // Ignore if Supabase not active
+      }
+    }
 
     return NextResponse.json({
       success: true,

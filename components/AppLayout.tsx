@@ -8,8 +8,9 @@ import {
   Leaf, ChevronDown, ShieldCheck, Settings, Users,
   ShoppingBag, TrendingDown, Tractor, Droplets, ShieldAlert, FileScan
 } from "lucide-react";
-import { useAuth, useTheme } from "@/lib/context";
+import { useAuth, useTheme, type Role } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
+import type { UILang } from "@/lib/i18n";
 
 interface NavItem {
   label: string;
@@ -38,35 +39,48 @@ const FARMER_NAV: NavItem[] = [
 ];
 
 const EXPERT_NAV: NavItem[] = [
-  { label: "Dashboard",       path: "/expert/dashboard", icon: LayoutDashboard },
-  { label: "Review Scans",    path: "/expert/dashboard", icon: ShieldCheck },
-  { label: "Farmer Queries",  path: "/expert/dashboard", icon: Users },
+  { label: "Dashboard",        path: "/expert/dashboard?tab=reviews", icon: LayoutDashboard },
+  { label: "Review Scans",     path: "/expert/dashboard?tab=reviews", icon: ShieldCheck },
+  { label: "Live Farmer Chat", path: "/expert/dashboard?tab=chats",   icon: Users },
 ];
 
 const ADMIN_NAV: NavItem[] = [
-  { label: "Dashboard",   path: "/admin/dashboard", icon: LayoutDashboard },
-  { label: "Users",       path: "/admin/dashboard", icon: Users },
-  { label: "Analytics",   path: "/admin/dashboard", icon: Settings },
+  { label: "Dashboard", path: "/admin/dashboard?section=overview",  icon: LayoutDashboard },
+  { label: "Users",     path: "/admin/dashboard?section=users",     icon: Users },
+  { label: "Analytics", path: "/admin/dashboard?section=analytics", icon: Settings },
 ];
 
-const LANGS = ["English", "हिंदी", "தமிழ்", "తెలుగు", "मराठी"];
+const LANGS: UILang[] = ["English", "हिंदी", "தமிழ்", "తెలుగు", "मराठी"];
 
-export default function AppLayout({ children }: { children: ReactNode }) {
+export default function AppLayout({
+  children,
+  allowedRoles,
+}: {
+  children: ReactNode;
+  allowedRoles?: Role[];
+}) {
   const { user, logout, loading } = useAuth();
-  const { isDark, toggle, d } = useTheme();
+  const { isDark, toggle, d, uiLang, setUiLang, t } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [lang, setLang] = useState("English");
   const [langOpen, setLangOpen] = useState(false);
 
   useEffect(() => {
     if (!loading && !user) {
       router.push("/login");
+    } else if (!loading && user && allowedRoles && !allowedRoles.includes(user.role)) {
+      const fallback =
+        user.role === "expert"
+          ? "/expert/dashboard"
+          : user.role === "admin"
+            ? "/admin/dashboard"
+            : "/app/dashboard";
+      router.push(fallback);
     }
-  }, [loading, user, router]);
+  }, [loading, user, allowedRoles, router]);
 
-  if (loading || !user) {
+  if (loading || !user || (allowedRoles && !allowedRoles.includes(user.role))) {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: d.bg, color: d.textMuted, fontFamily: MRP, fontSize: 14 }}>
         Loading AgriGuard workspace…
@@ -94,7 +108,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <div>
             <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 16, color: "#fff8f5", margin: 0, lineHeight: 1 }}>AgriGuard</p>
             <p style={{ fontFamily: MRP, fontSize: 10, color: "rgba(255,248,245,0.45)", margin: 0, textTransform: "uppercase", letterSpacing: "0.06em" }}>
-              {user.role === "expert" ? "Expert Portal" : user.role === "admin" ? "Admin Panel" : "Farmer Portal"}
+              {t(user.role === "expert" ? "Expert Portal" : user.role === "admin" ? "Admin Panel" : "Farmer Portal")}
             </p>
           </div>
         </div>
@@ -103,7 +117,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       {/* Nav */}
       <nav style={{ flex: 1, padding: "12px 10px", overflowY: "auto" }}>
         {nav.map((item) => {
-          const active = pathname === item.path || (item.path !== "/app/dashboard" && item.path !== "/expert/dashboard" && item.path !== "/admin/dashboard" && pathname.startsWith(item.path));
+          const itemBasePath = item.path.split("?")[0];
+          const active = pathname === itemBasePath || (itemBasePath !== "/app/dashboard" && itemBasePath !== "/expert/dashboard" && itemBasePath !== "/admin/dashboard" && pathname.startsWith(itemBasePath));
           return (
             <button
               key={item.path + item.label}
@@ -121,7 +136,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               onMouseLeave={e => { if (!active) (e.currentTarget.style.background = "transparent"); }}
             >
               <item.icon size={17} />
-              <span style={{ fontFamily: MRP, fontWeight: 600, fontSize: 14, flex: 1 }}>{item.label}</span>
+              <span style={{ fontFamily: MRP, fontWeight: 600, fontSize: 14, flex: 1 }}>{t(item.label)}</span>
               {item.badge && !active && (
                 <span style={{ 
                   padding: typeof item.badge === "string" ? "1px 7px" : "0",
@@ -205,13 +220,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           {/* Language selector */}
           <div style={{ position: "relative" }}>
             <button onClick={() => setLangOpen(!langOpen)} style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 12px", borderRadius: 7, border: `1px solid ${d.border}`, background: "transparent", cursor: "pointer", color: d.textMuted }}>
-              <span style={{ fontFamily: MRP, fontSize: 13, fontWeight: 600 }}>{lang.slice(0, 3)}</span>
+              <span style={{ fontFamily: MRP, fontSize: 13, fontWeight: 600 }}>{uiLang.slice(0, 3)}</span>
               <ChevronDown size={12} />
             </button>
             {langOpen && (
               <div style={{ position: "absolute", top: "calc(100% + 6px)", right: 0, background: d.card, border: `1px solid ${d.border}`, borderRadius: 10, padding: 6, boxShadow: shadow(isDark, 2), zIndex: 50, minWidth: 120 }}>
                 {LANGS.map(l => (
-                  <button key={l} onClick={() => { setLang(l); setLangOpen(false); }} style={{ display: "block", width: "100%", textAlign: "left", padding: "7px 12px", borderRadius: 7, border: "none", background: lang === l ? `${d.primary}14` : "transparent", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: lang === l ? d.primary : d.textSub }}>
+                  <button key={l} onClick={() => { setUiLang(l); setLangOpen(false); }} style={{ display: "block", width: "100%", textAlign: "left", padding: "7px 12px", borderRadius: 7, border: "none", background: uiLang === l ? `${d.primary}14` : "transparent", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: uiLang === l ? d.primary : d.textSub }}>
                     {l}
                   </button>
                 ))}

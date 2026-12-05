@@ -6,6 +6,7 @@ import { Mic, MicOff, Send, Volume2, User, Bot, Sparkles, Globe, VolumeX, ArrowR
 import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
+import { UI_LANG_TO_VOICE } from "@/lib/i18n";
 
 interface Msg { 
   role: "user" | "bot"; 
@@ -71,10 +72,16 @@ function now() {
 
 export default function AgriVoicePage() {
   const router = useRouter();
-  const { d, isDark } = useTheme();
+  const { d, isDark, uiLang } = useTheme();
   const { user } = useAuth();
   
-  const [selectedLang, setSelectedLang] = useState<string>("Marathi");
+  const [selectedLang, setSelectedLang] = useState<string>(UI_LANG_TO_VOICE[uiLang] || "Marathi");
+
+  useEffect(() => {
+    if (UI_LANG_TO_VOICE[uiLang]) {
+      setSelectedLang(UI_LANG_TO_VOICE[uiLang]);
+    }
+  }, [uiLang]);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
   const [recording, setRecording] = useState(false);
