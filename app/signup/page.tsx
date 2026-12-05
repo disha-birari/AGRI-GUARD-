@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { Leaf, ArrowRight, Check } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { supabase } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
+import { toast } from "sonner";
 
 const CROPS = ["Tomato","Onion","Wheat","Rice","Chilli","Cotton","Sugarcane","Potato","Maize","Soybean","Groundnut","Mango"];
 const STATES = ["Maharashtra","Gujarat","Punjab","Uttar Pradesh","Tamil Nadu","Telangana","Karnataka","Andhra Pradesh","Madhya Pradesh","Rajasthan","Bihar","West Bengal"];
@@ -87,15 +89,46 @@ export default function Signup() {
           router.push(role === "expert" ? "/expert/dashboard" : "/app/dashboard");
         }
       } catch (err: any) {
-        alert(err.message || "Failed to create account. Verify details.");
+        toast.error(err.message || "Failed to create account. Verify details.");
         setLoading(false);
       }
     } else {
-      // Local fallback
+      // Local multi-user persistence
       setTimeout(() => {
-        login({ id:"new1", name:form.name||"New User", email:form.email, role, avatar: (form.name||"NU").slice(0,2).toUpperCase(), language:"en", phone:form.phone, state:form.state, district:form.district, village:form.village, farmSize:form.farmSize, crops:form.crops });
+        const uid = `u-${Date.now()}`;
+        const newUser = {
+          id: uid,
+          name: form.name || "New User",
+          email: form.email,
+          role,
+          avatar: (form.name || "NU").slice(0, 2).toUpperCase(),
+          language: "en",
+          phone: form.phone,
+          state: form.state,
+          district: form.district,
+          village: form.village,
+          farmSize: form.farmSize,
+          crops: form.crops,
+        };
+        try {
+          const raw = window.localStorage.getItem("agriguard_local_credentials");
+          const creds = raw ? JSON.parse(raw) : [];
+          creds.push({ ...newUser, password: form.password });
+          window.localStorage.setItem("agriguard_local_credentials", JSON.stringify(creds));
+        } catch {
+          // Ignore storage error
+        }
+        db.registerLocalUser({
+          id: uid,
+          name: newUser.name,
+          email: newUser.email,
+          role,
+          state: form.state,
+          joined: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+        });
+        login(newUser);
         router.push(role === "expert" ? "/expert/dashboard" : "/app/dashboard");
-      }, 800);
+      }, 600);
     }
   };
 
