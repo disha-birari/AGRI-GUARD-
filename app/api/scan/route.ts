@@ -1,38 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { foliarMLClassifier } from "@/lib/ml-classifier";
 import { ragEngine } from "@/lib/rag-engine";
-import { generateGeminiContent } from "@/lib/gemini";
-
-async function resolveImageData(image: string): Promise<{ mimeType: string; base64Data: string } | null> {
-  const mimeTypeMatch = image.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/);
-  if (mimeTypeMatch) {
-    return {
-      mimeType: mimeTypeMatch[1],
-      base64Data: image.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, ""),
-    };
-  }
-
-  if (image.startsWith("https://") || image.startsWith("http://")) {
-    const imgRes = await fetch(image, { signal: AbortSignal.timeout(8000) });
-    if (!imgRes.ok) return null;
-    const arrayBuffer = await imgRes.arrayBuffer();
-    const mimeType = imgRes.headers.get("content-type")?.split(";")[0] || "image/jpeg";
-    const base64Data = Buffer.from(arrayBuffer).toString("base64");
-    return { mimeType, base64Data };
-  }
-
-  return null;
-}
+import { cleanJsonResponse, generateGeminiContent, resolveImageData } from "@/lib/gemini";
 
 export async function POST(req: NextRequest) {
   try {
-    const { image, cropHint = "Tomato" } = await req.json();
+    const { image, cropHint = "Tomato", pixelMetrics } = await req.json();
     if (!image) {
       return NextResponse.json({ error: "Missing image data" }, { status: 400 });
     }
 
-    // STEP 1: Run Local ML Computer Vision Feature Extractor
-    const mlFeatures = foliarMLClassifier.analyzeFeatures(image, cropHint);
+    // STEP 1: Use real decoded pixel metrics from client canvas when available, else server fallback
+    const mlFeatures =
+      pixelMetrics && typeof pixelMetrics.chlorophyllIndex === "number"
+        ? pixelMetrics
+        : foliarMLClassifier.analyzeFeatures(image, cropHint);
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -45,7 +27,7 @@ export async function POST(req: NextRequest) {
         disease: mlFeatures.predictedCondition,
         confidence: mlFeatures.confidenceScore,
         severity: mlFeatures.estimatedSeverity,
-        desc: `Local Computer Vision ML detected ${mlFeatures.necrosisSpotRatio}% foliar necrotic lesion spread with ${mlFeatures.chlorophyllIndex}% chlorophyll retention.`,
+        desc: `Computer Vision ML (${mlFeatures.analysisMode || "local"}) measured ${mlFeatures.necrosisSpotRatio}% necrotic lesions, ${mlFeatures.chlorosisYellowIndex ?? 0}% chlorosis, and ${mlFeatures.chlorophyllIndex}% chlorophyll index.`,
         timeWindow: "Act within 24-48 hours",
         organicTreatments: fallbackRecord?.organicRemedies || [
           "Spray 5% Dashaparni Ark or Neem oil (5ml/L)",
@@ -61,8 +43,11 @@ export async function POST(req: NextRequest) {
         ],
         mlMetrics: {
           chlorophyllIndex: mlFeatures.chlorophyllIndex,
+          chlorosisYellowIndex: mlFeatures.chlorosisYellowIndex,
           necrosisSpotRatio: mlFeatures.necrosisSpotRatio,
-          source: "local_ml_cv_engine"
+          foliageCoveragePercent: mlFeatures.foliageCoveragePercent,
+          isLeafLike: mlFeatures.isLeafLike,
+          source: mlFeatures.analysisMode || "local_ml_cv_engine"
         }
       });
     }
@@ -74,7 +59,8 @@ export async function POST(req: NextRequest) {
 
     const promptText = `
       Analyze this crop leaf photo carefully for Indian agricultural conditions.
-      Pre-computed Local ML features: Necrosis ${mlFeatures.necrosisSpotRatio}%, Chlorophyll ${mlFeatures.chlorophyllIndex}%.
+      Pre-computed Pixel CV telemetry: Foliage Coverage ${mlFeatures.foliageCoveragePercent ?? "N/A"}% (isLeafLike=${mlFeatures.isLeafLike ?? true}), Necrosis ${mlFeatures.necrosisSpotRatio}%, Chlorosis ${mlFeatures.chlorosisYellowIndex ?? "N/A"}%, Chlorophyll ${mlFeatures.chlorophyllIndex}%.
+      First verify that the photo actually shows plant foliage; if it does not show a plant or leaf, note that clearly in "desc".
       Identify the crop type, disease or pathogen status, AI confidence score, and severity level.
       Provide structured dual-track treatment recommendations:
       1. Organic Natural Remedies (e.g. Jeevamrutha, Neem oil emulsion, Trichoderma, wood ash, bio-fungicides).
@@ -109,17 +95,15 @@ export async function POST(req: NextRequest) {
       { responseMimeType: "application/json" }
     );
 
-    const cleanedJson = responseText
-      .replace(/^```json\s*/i, "")
-      .replace(/^```\s*/i, "")
-      .replace(/```$/i, "")
-      .trim();
-    const parsedData = JSON.parse(cleanedJson);
+    const parsedData = JSON.parse(cleanJsonResponse(responseText));
     return NextResponse.json({
       ...parsedData,
       mlMetrics: {
         chlorophyllIndex: mlFeatures.chlorophyllIndex,
+        chlorosisYellowIndex: mlFeatures.chlorosisYellowIndex,
         necrosisSpotRatio: mlFeatures.necrosisSpotRatio,
+        foliageCoveragePercent: mlFeatures.foliageCoveragePercent,
+        isLeafLike: mlFeatures.isLeafLike,
         source: "hybrid_cv_gemini"
       }
     });

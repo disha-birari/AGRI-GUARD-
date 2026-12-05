@@ -287,6 +287,15 @@ runTest("RAG engine retrieves Onion Thrips advice in Hindi", () => {
   assert.ok(result.response.includes("फिप्रोनिल") || result.response.includes("नीम"));
 });
 
+runTest("RAG engine returns Tamil advice and covers Rice Blast", () => {
+  const tamilTomato = ragEngine.query("tomato late blight", "Tamil");
+  assert.ok(tamilTomato.confidence >= 0.65);
+  assert.ok(tamilTomato.response.includes("மேன்கோசெப்"));
+  const riceBlast = ragEngine.query("rice blast tricyclazole", "English");
+  assert.ok(riceBlast.confidence >= 0.65);
+  assert.ok(riceBlast.response.includes("Tricyclazole"));
+});
+
 // ─────────────────────────────────────────────────────────────
 // 12. MULTILINGUAL NLP INTENT CLASSIFIER TEST
 // ─────────────────────────────────────────────────────────────
@@ -301,10 +310,12 @@ runTest("NLP engine classifies Marathi spray query to DIAGNOSIS_AND_TREATMENT", 
   assert.ok(nlp.entities.crops.includes("Onion"));
 });
 
-runTest("NLP engine routes mandi price query to MARKET_PRICE_AND_MANDI", () => {
-  const nlp = nlpEngine.classifyIntent("आज टोमॅटोचा बाजार भाव काय चालू आहे");
+runTest("NLP engine routes mandi price query to MARKET_PRICE_AND_MANDI & extracts locations/chemicals", () => {
+  const nlp = nlpEngine.classifyIntent("आज टोमॅटोचा बाजार भाव Nashik मध्ये काय आहे आणि Mancozeb वापरू का");
   assert.equal(nlp.intent, "MARKET_PRICE_AND_MANDI");
   assert.equal(nlp.suggestedRoute, "/app/markets");
+  assert.ok(nlp.entities.locations.includes("Nashik"));
+  assert.ok(nlp.entities.chemicals.some(c => c.includes("Mancozeb")));
 });
 
 // ─────────────────────────────────────────────────────────────
@@ -322,6 +333,20 @@ runTest("Foliar ML extracts chlorophyll index and necrosis ratios locally", () =
   assert.ok(["High", "Medium", "Low", "Healthy"].includes(features.estimatedSeverity));
 });
 
+runTest("Foliar ML analyzePixels distinguishes healthy green leaf vs non-leaf pixels", () => {
+  // 2x2 green leaf pixels (R=35, G=165, B=45, A=255)
+  const greenPixels = [35, 165, 45, 255, 40, 170, 50, 255, 38, 160, 42, 255, 45, 175, 48, 255];
+  const leafResult = foliarMLClassifier.analyzePixels(greenPixels, 2, 2, "Tomato");
+  assert.equal(leafResult.analysisMode, "pixel_rgb_hsv");
+  assert.equal(leafResult.isLeafLike, true);
+  assert.equal(leafResult.estimatedSeverity, "Healthy");
+
+  // 2x2 blue sky/wall pixels (R=40, G=90, B=220, A=255)
+  const nonLeafPixels = [40, 90, 220, 255, 45, 95, 225, 255, 42, 92, 218, 255, 44, 94, 222, 255];
+  const wallResult = foliarMLClassifier.analyzePixels(nonLeafPixels, 2, 2, "Tomato");
+  assert.equal(wallResult.isLeafLike, false);
+});
+
 // ─────────────────────────────────────────────────────────────
 // 14. AGRI OCR PESTICIDE & SOIL HEALTH CARD PARSER TEST
 // ─────────────────────────────────────────────────────────────
@@ -337,11 +362,15 @@ runTest("OCR engine parses Mancozeb chemical container label & dosage", () => {
   assert.equal(parsed.preHarvestIntervalDays, 7);
 });
 
-runTest("OCR engine parses Soil Health Card NPK metrics and generates corrections", () => {
-  const mockSoilText = "Government of Maharashtra Soil Health Card Sample MH-88992";
+runTest("OCR engine parses Soil Health Card NPK metrics from text and generates dynamic corrections", () => {
+  const mockSoilText = "Government of Maharashtra Soil Health Card Sample MH-44102 Farmer: Sunita Patil pH: 5.8 OC: 0.35% Nitrogen: 85 Phosphorus: 10 Potassium: 90";
   const parsed = agriOCREngine.parseSoilHealthCard(mockSoilText);
-  assert.ok(parsed.ph > 6.0 && parsed.ph < 8.5);
-  assert.ok(parsed.recommendations.length >= 2);
+  assert.equal(parsed.sampleId, "MH-44102");
+  assert.equal(parsed.farmerName, "Sunita Patil");
+  assert.equal(parsed.ph, 5.8);
+  assert.equal(parsed.phStatus, "Acidic");
+  assert.equal(parsed.nitrogenKgPerAcre, 85);
+  assert.ok(parsed.recommendations.some(r => r.toLowerCase().includes("acidic")));
 });
 
 // ─────────────────────────────────────────────────────────────

@@ -232,9 +232,9 @@ export default function MainDashboard() {
             },
             {
               title: "OCR Label & Soil Card",
-              tag: "OCD / OCR",
+              tag: "Agri-OCR",
               desc: "Instant chemical dosage & soil health card parser.",
-              path: "/app/voice",
+              path: "/app/ocr",
               col: "#7c3aed"
             },
             {

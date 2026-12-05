@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Mic, MicOff, Send, Volume2, User, Bot, Sparkles, Globe, VolumeX } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Mic, MicOff, Send, Volume2, User, Bot, Sparkles, Globe, VolumeX, ArrowRight } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
@@ -12,6 +13,15 @@ interface Msg {
   time: string; 
   source?: string;
   tokensSaved?: boolean;
+  intent?: string;
+  suggestedRoute?: string;
+  actionLabel?: string;
+  entities?: {
+    crops?: string[];
+    locations?: string[];
+    chemicals?: string[];
+    urgency?: string;
+  };
 }
 
 const INDIAN_LANGUAGES = [
@@ -60,6 +70,7 @@ function now() {
 }
 
 export default function AgriVoicePage() {
+  const router = useRouter();
   const { d, isDark } = useTheme();
   const { user } = useAuth();
   
@@ -137,17 +148,25 @@ export default function AgriVoicePage() {
       let replyText = "";
       let source = "local_icar_rag";
       let tokensSaved = true;
+      let intent: string | undefined;
+      let suggestedRoute: string | undefined;
+      let actionLabel: string | undefined;
+      let entities: Msg["entities"];
 
       if (res.ok) {
         const json = await res.json();
         replyText = json.response;
         source = json.source || "local_icar_rag";
         tokensSaved = json.tokensSaved !== false;
+        intent = json.intent;
+        suggestedRoute = json.suggestedRoute;
+        actionLabel = json.actionLabel;
+        entities = json.entities;
       } else {
         throw new Error("Voice API response error");
       }
 
-      const botMsg: Msg = { role: "bot", text: replyText, time: now(), source, tokensSaved };
+      const botMsg: Msg = { role: "bot", text: replyText, time: now(), source, tokensSaved, intent, suggestedRoute, actionLabel, entities };
       setMsgs(prev => {
         const updated = [...prev, botMsg];
         const newIdx = updated.length - 1;
@@ -313,6 +332,48 @@ export default function AgriVoicePage() {
                 <p style={{ fontFamily: MRP, fontSize: 14, lineHeight: 1.55, margin: "0 0 6px" }}>
                   {m.text}
                 </p>
+
+                {!isUser && (m.entities || m.suggestedRoute) && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "8px 0 4px", alignItems: "center" }}>
+                    {m.entities?.crops?.filter(c => c !== "General").map(c => (
+                      <span key={c} style={{ fontFamily: MRP, fontWeight: 700, fontSize: 10, padding: "2px 7px", borderRadius: 999, background: "rgba(69,99,72,0.12)", color: "#456348" }}>
+                        🌱 {c}
+                      </span>
+                    ))}
+                    {m.entities?.locations?.map(loc => (
+                      <span key={loc} style={{ fontFamily: MRP, fontWeight: 700, fontSize: 10, padding: "2px 7px", borderRadius: 999, background: "rgba(67,100,100,0.12)", color: "#436464" }}>
+                        📍 {loc}
+                      </span>
+                    ))}
+                    {m.entities?.chemicals?.map(chem => (
+                      <span key={chem} style={{ fontFamily: MRP, fontWeight: 700, fontSize: 10, padding: "2px 7px", borderRadius: 999, background: "rgba(196,80,26,0.12)", color: "#c4501a" }}>
+                        🧪 {chem}
+                      </span>
+                    ))}
+                    {m.suggestedRoute && (
+                      <button
+                        type="button"
+                        onClick={() => router.push(m.suggestedRoute!)}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                          padding: "4px 10px",
+                          borderRadius: 999,
+                          border: "1px solid rgba(196,80,26,0.35)",
+                          background: "rgba(196,80,26,0.1)",
+                          color: "#c4501a",
+                          fontFamily: PJS,
+                          fontWeight: 700,
+                          fontSize: 11,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {m.actionLabel || "Open Recommended Tool"} <ArrowRight size={11} />
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 6 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>

@@ -1,7 +1,7 @@
 // Multilingual NLP (Natural Language Processing) Intent Classifier & Entity Extractor
 // Designed for Indian Agricultural queries across Marathi, Hindi, and English (including Romanized Hinglish/Marathlish)
 
-export type FarmerIntent = 
+export type FarmerIntent =
   | "DIAGNOSIS_AND_TREATMENT"
   | "WEATHER_AND_SPRAY_SAFETY"
   | "MARKET_PRICE_AND_MANDI"
@@ -9,6 +9,7 @@ export type FarmerIntent =
   | "DIRECT_FARM_SELLING"
   | "INSURANCE_CLAIM"
   | "IRRIGATION_AND_WATER"
+  | "OCR_AND_SOIL_CARD"
   | "GENERAL_INQUIRY";
 
 export interface NLPEntity {
@@ -26,6 +27,7 @@ export interface NLPAnalysisResult {
   entities: NLPEntity;
   cleanedTokens: string[];
   suggestedRoute?: string;
+  actionLabel?: string;
 }
 
 const INDIAN_STOPWORDS = new Set([
@@ -41,7 +43,50 @@ const CROP_DICTIONARY: Record<string, string> = {
   "chilli": "Chilli", "मिरची": "Chilli", "मिरचीवर": "Chilli", "मिर्च": "Chilli", "mirchi": "Chilli",
   "potato": "Potato", "बटाटा": "Potato", "बटाट्यावर": "Potato", "आलू": "Potato", "batata": "Potato", "aalu": "Potato",
   "cotton": "Cotton", "कापूस": "Cotton", "कापसावर": "Cotton", "कपास": "Cotton", "kapus": "Cotton", "kapaas": "Cotton",
-  "soybean": "Soybean", "सोयाबीन": "Soybean", "soya": "Soybean"
+  "soybean": "Soybean", "सोयाबीन": "Soybean", "soya": "Soybean",
+  "rice": "Rice", "paddy": "Rice", "भात": "Rice", "धान": "Rice",
+  "grape": "Grapes", "grapes": "Grapes", "द्राक्ष": "Grapes", "अंगूर": "Grapes",
+  "sugarcane": "Sugarcane", "ऊस": "Sugarcane", "गन्ना": "Sugarcane"
+};
+
+const LOCATION_DICTIONARY: Record<string, string> = {
+  "nashik": "Nashik", "नाशिक": "Nashik",
+  "lasalgaon": "Lasalgaon", "लासलगाव": "Lasalgaon",
+  "pimpalgaon": "Pimpalgaon", "पिंपळगाव": "Pimpalgaon",
+  "vashi": "Vashi APMC", "वाशी": "Vashi APMC",
+  "pune": "Pune", "पुणे": "Pune",
+  "igatpuri": "Igatpuri", "इगतपुरी": "Igatpuri",
+  "dindori": "Dindori", "दिंडोरी": "Dindori",
+  "sinnar": "Sinnar", "सिन्नर": "Sinnar",
+  "niphad": "Niphad", "निफाड": "Niphad",
+  "ozar": "Ozar", "ओझर": "Ozar",
+  "nagpur": "Nagpur", "नागपूर": "Nagpur",
+  "mumbai": "Mumbai", "मुंबई": "Mumbai",
+  "delhi": "Delhi", "azadpur": "Azadpur Mandi", "दिल्ली": "Delhi",
+  "maharashtra": "Maharashtra", "महाराष्ट्र": "Maharashtra",
+  "punjab": "Punjab", "पंजाब": "Punjab",
+  "gujarat": "Gujarat", "गुजरात": "Gujarat"
+};
+
+const CHEMICAL_DICTIONARY: Record<string, string> = {
+  "mancozeb": "Mancozeb 75% WP", "मॅन्कोझेब": "Mancozeb 75% WP", "मॅनकोझेब": "Mancozeb 75% WP", "मैंकोजेब": "Mancozeb 75% WP",
+  "ridomil": "Ridomil Gold (Metalaxyl+Mancozeb)", "रिडोमिल": "Ridomil Gold", "metalaxyl": "Metalaxyl-M",
+  "propiconazole": "Propiconazole 25% EC", "tilt": "Tilt (Propiconazole)", "प्रोपिकोनाझोल": "Propiconazole",
+  "imidacloprid": "Imidacloprid 17.8% SL", "confidor": "Confidor",
+  "fipronil": "Fipronil 5% SC", "फिप्रोनिल": "Fipronil 5% SC",
+  "hexaconazole": "Hexaconazole 5% EC", "हेक्झाकोनॅझोल": "Hexaconazole 5% EC",
+  "tebuconazole": "Tebuconazole 25.9% EC", "folicur": "Folicur",
+  "azoxystrobin": "Azoxystrobin 23% SC", "amistar": "Amistar",
+  "chlorothalonil": "Chlorothalonil 75% WP",
+  "carbendazim": "Carbendazim 50% WP", "कार्बेन्डाझिम": "Carbendazim 50% WP",
+  "tricyclazole": "Tricyclazole 75% WP",
+  "trichoderma": "Trichoderma viride", "ट्रायकोडर्मा": "Trichoderma viride",
+  "neem": "Neem Oil / Azadirachtin", "नीम": "Neem Oil", "कडुनिंब": "Neem Oil",
+  "jeevamrutha": "Jeevamrutha", "जिवामृत": "Jeevamrutha", "जीवामृत": "Jeevamrutha",
+  "panchagavya": "Panchagavya", "पंचगव्य": "Panchagavya",
+  "dashaparni": "Dashaparni Ark", "दशपर्णी": "Dashaparni Ark",
+  "19:19:19": "19:19:19 Water Soluble NPK", "npk": "NPK Fertilizer", "urea": "Urea", "यूरिया": "Urea",
+  "sulfur": "Wettable Sulfur 80% WP", "गंधक": "Wettable Sulfur"
 };
 
 const INTENT_KEYWORDS: Record<FarmerIntent, string[]> = {
@@ -80,11 +125,15 @@ const INTENT_KEYWORDS: Record<FarmerIntent, string[]> = {
     "ड्रिप", "पानी", "सिंचाई",
     "drip", "irrigation", "water", "schedule", "liters"
   ],
+  OCR_AND_SOIL_CARD: [
+    "माती परीक्षण", "मृदा आरोग्य", "लेबल", "बॉटल",
+    "मृदा स्वास्थ्य कार्ड", "मिट्टी जांच", "दवा की बोतल",
+    "soil health card", "soil test", "ocr", "label", "dosage label", "ph"
+  ],
   GENERAL_INQUIRY: ["शेती", "कृषी", "सल्ला", "krishi", "kisan", "help"]
 };
 
 export class NLPEngine {
-  // Clean, normalize and tokenize Indian sentences (Unicode Devanagari & Latin)
   public tokenize(text: string): string[] {
     return text
       .toLowerCase()
@@ -93,19 +142,15 @@ export class NLPEngine {
       .filter(w => w.length > 1 && !INDIAN_STOPWORDS.has(w));
   }
 
-  // Detect query language (Marathi / Hindi / English)
   public detectLanguage(text: string): "Marathi" | "Hindi" | "English" {
-    // Check Devanagari Unicode Block (U+0900 to U+097F)
     const hasDevanagari = /[\u0900-\u097F]/.test(text);
     if (!hasDevanagari) return "English";
 
-    // Marathi specific common morphological tokens
     const marathiMarkers = ["आहे", "करावे", "कोणती", "पडली", "झाली", "कांद्यावरील", "टोमॅटोची", "गव्हावरील", "फवारावे"];
     const isMarathi = marathiMarkers.some(m => text.includes(m));
     return isMarathi ? "Marathi" : "Hindi";
   }
 
-  // Extract structured agricultural entities from sentence
   public extractEntities(text: string): NLPEntity {
     const lower = text.toLowerCase();
     const detectedCrops: string[] = [];
@@ -113,22 +158,43 @@ export class NLPEngine {
     const detectedLocations: string[] = [];
     const detectedChemicals: string[] = [];
 
-    // Match crops
     Object.keys(CROP_DICTIONARY).forEach(key => {
       if (lower.includes(key) && !detectedCrops.includes(CROP_DICTIONARY[key])) {
         detectedCrops.push(CROP_DICTIONARY[key]);
       }
     });
 
-    // Match symptoms
-    const symptomList = ["blight", "yellow", "curl", "spots", "thrips", "rust", "rot", "करपा", "पिवळी", "चुरडा", "डाग", "मावा", "तांबेरा"];
-    symptomList.forEach(s => {
-      if (lower.includes(s)) detectedSymptoms.push(s);
+    Object.keys(LOCATION_DICTIONARY).forEach(key => {
+      if (lower.includes(key) && !detectedLocations.includes(LOCATION_DICTIONARY[key])) {
+        detectedLocations.push(LOCATION_DICTIONARY[key]);
+      }
     });
 
-    // Detect urgency
+    Object.keys(CHEMICAL_DICTIONARY).forEach(key => {
+      if (lower.includes(key) && !detectedChemicals.includes(CHEMICAL_DICTIONARY[key])) {
+        detectedChemicals.push(CHEMICAL_DICTIONARY[key]);
+      }
+    });
+
+    const symptomList = [
+      "blight", "yellow", "curl", "spots", "thrips", "rust", "rot", "mildew",
+      "करपा", "पिवळी", "चुरडा", "डाग", "मावा", "तांबेरा", "भुरी", "झुलसा", "थ्रिप्स"
+    ];
+    symptomList.forEach(s => {
+      if (lower.includes(s) && !detectedSymptoms.includes(s)) {
+        detectedSymptoms.push(s);
+      }
+    });
+
     let urgency: "high" | "medium" | "low" = "medium";
-    if (lower.includes("तातडीने") || lower.includes("लगेच") || lower.includes("urgent") || lower.includes("तुरंत") || lower.includes("emergency") || lower.includes("गंभीर")) {
+    if (
+      lower.includes("तातडीने") ||
+      lower.includes("लगेच") ||
+      lower.includes("urgent") ||
+      lower.includes("तुरंत") ||
+      lower.includes("emergency") ||
+      lower.includes("गंभीर")
+    ) {
       urgency = "high";
     }
 
@@ -141,7 +207,6 @@ export class NLPEngine {
     };
   }
 
-  // Classify farmer intent
   public classifyIntent(query: string): NLPAnalysisResult {
     const tokens = this.tokenize(query);
     const lang = this.detectLanguage(query);
@@ -155,10 +220,10 @@ export class NLPEngine {
       DIRECT_FARM_SELLING: 0,
       INSURANCE_CLAIM: 0,
       IRRIGATION_AND_WATER: 0,
+      OCR_AND_SOIL_CARD: 0,
       GENERAL_INQUIRY: 0.1
     };
 
-    // Calculate keyword density
     (Object.keys(INTENT_KEYWORDS) as FarmerIntent[]).forEach(intent => {
       const keywords = INTENT_KEYWORDS[intent];
       keywords.forEach(kw => {
@@ -183,17 +248,19 @@ export class NLPEngine {
       }
     });
 
-    const routeMap: Partial<Record<FarmerIntent, string>> = {
-      DIAGNOSIS_AND_TREATMENT: "/app/scanner",
-      WEATHER_AND_SPRAY_SAFETY: "/app/weather",
-      MARKET_PRICE_AND_MANDI: "/app/markets",
-      MACHINERY_RENTAL: "/app/machinery",
-      DIRECT_FARM_SELLING: "/app/direct",
-      INSURANCE_CLAIM: "/app/insurance",
-      IRRIGATION_AND_WATER: "/app/irrigation"
+    const routeMap: Partial<Record<FarmerIntent, { route: string; label: string }>> = {
+      DIAGNOSIS_AND_TREATMENT: { route: "/app/scanner", label: "Open Digital Doctor Scanner" },
+      WEATHER_AND_SPRAY_SAFETY: { route: "/app/weather", label: "Check 6-Hour Spray Window" },
+      MARKET_PRICE_AND_MANDI: { route: "/app/markets", label: "View Live Mandi-Pro Rates" },
+      MACHINERY_RENTAL: { route: "/app/machinery", label: "Rent Farm Machinery" },
+      DIRECT_FARM_SELLING: { route: "/app/direct", label: "Open Kisan-to-Kitchen Direct" },
+      INSURANCE_CLAIM: { route: "/app/insurance", label: "Estimate PMFBY Claim" },
+      IRRIGATION_AND_WATER: { route: "/app/irrigation", label: "Open Smart Drip Ledger" },
+      OCR_AND_SOIL_CARD: { route: "/app/ocr", label: "Open OCR Label & Soil Reader" }
     };
 
     const confidence = Math.min(0.99, Number((0.6 + (maxScore * 0.08)).toFixed(2)));
+    const action = routeMap[topIntent];
 
     return {
       intent: topIntent,
@@ -201,7 +268,8 @@ export class NLPEngine {
       detectedLanguage: lang,
       entities,
       cleanedTokens: tokens,
-      suggestedRoute: routeMap[topIntent]
+      suggestedRoute: action?.route,
+      actionLabel: action?.label
     };
   }
 }

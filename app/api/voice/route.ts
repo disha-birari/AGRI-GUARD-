@@ -5,6 +5,12 @@ import { generateGeminiContent } from "@/lib/gemini";
 
 export async function POST(req: NextRequest) {
   let language = "Marathi";
+  let nlpMeta: {
+    intent?: string;
+    entities?: unknown;
+    suggestedRoute?: string;
+    actionLabel?: string;
+  } = {};
   try {
     const body = await req.json();
     const query = body.query;
@@ -18,6 +24,12 @@ export async function POST(req: NextRequest) {
 
     // STEP 1: Local Multilingual NLP Intent & Entity Extraction
     const nlpAnalysis = nlpEngine.classifyIntent(query);
+    nlpMeta = {
+      intent: nlpAnalysis.intent,
+      entities: nlpAnalysis.entities,
+      suggestedRoute: nlpAnalysis.suggestedRoute,
+      actionLabel: nlpAnalysis.actionLabel,
+    };
 
     // STEP 2: Local ICAR Agronomic RAG Vector & Semantic Search
     const ragResult = ragEngine.query(query, language);
@@ -29,8 +41,7 @@ export async function POST(req: NextRequest) {
         language,
         source: "local_icar_rag",
         confidence: ragResult.confidence,
-        intent: nlpAnalysis.intent,
-        entities: nlpAnalysis.entities,
+        ...nlpMeta,
         tokensSaved: true,
         latencyMs: 12
       });
@@ -43,7 +54,9 @@ export async function POST(req: NextRequest) {
       const fallbackResponse = ragResult.response || (
         language === "Marathi"
           ? `नमस्कार शेतकरी मित्र! तुमच्या प्रश्नानुसार ("${query}"), पिकावर करपा किंवा बुरशी आढळल्यास मॅनकोझेब (२.५ ग्रॅम/लिटर) फवारावे. पाऊस येणार असल्यास फवारणी टाळावी.`
-          : `नमस्ते किसान भाई! आपके प्रश्न ("${query}") के अनुसार, फसल पर धब्बे दिखने पर मैंकोजेब (2.5g/L) का छिड़काव करें। बारिश से पहले दवा न डालें।`
+          : language === "English"
+            ? `Namaste Farmer Friend! For "${query}", inspect foliage and apply Mancozeb 75% WP @ 2.5 g/L or Neem oil (5 ml/L) if fungal spots appear. Avoid spraying if rain is expected within 6 hours.`
+            : `नमस्ते किसान भाई! आपके प्रश्न ("${query}") के अनुसार, फसल पर धब्बे दिखने पर मैंकोजेब (2.5g/L) का छिड़काव करें। बारिश से पहले दवा न डालें।`
       );
 
       return NextResponse.json({
@@ -51,7 +64,7 @@ export async function POST(req: NextRequest) {
         language,
         source: "local_icar_rag_fallback",
         confidence: ragResult.confidence || 0.8,
-        intent: nlpAnalysis.intent,
+        ...nlpMeta,
         tokensSaved: true
       });
     }
@@ -72,6 +85,7 @@ CRITICAL MULTILINGUAL INSTRUCTIONS:
 2. Supported Indian Languages:
    - Marathi (मराठी): Use pure, authentic Maharashtrian agricultural vocabulary ('करपा', 'मावा', 'तुडतुडे', 'तांबेरा', 'भुरी', 'फवारणी', 'खत नियोजन').
    - Hindi (हिंदी): Use respectful, clear agricultural Hindi ('झुलसा', 'कीट नियंत्रण', 'छिड़काव', 'मंडी भाव').
+   - Tamil / Telugu / Kannada / Gujarati / Bengali / Punjabi / English: Respond fluently in the requested script.
 3. RESPONSE STRUCTURE:
    - Keep it concise (2 to 4 punchy, clear sentences) with exact dosages (e.g. 2.5 g/L).
    - Include a 6-hour rain spray safety warning.
@@ -100,7 +114,7 @@ ${cropContext ? `- Active Crops: ${cropContext}` : ""}
       language,
       source: "gemini_augmented_rag",
       confidence: 0.95,
-      intent: nlpAnalysis.intent,
+      ...nlpMeta,
       isOffline: false
     });
   } catch (err: any) {
@@ -116,6 +130,7 @@ ${cropContext ? `- Active Crops: ${cropContext}` : ""}
       response: fallback,
       language,
       source: "emergency_fallback",
+      ...nlpMeta,
       isOffline: true
     }, { status: 200 });
   }

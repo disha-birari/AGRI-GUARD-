@@ -10,6 +10,7 @@ export interface PesticideLabelData {
   preHarvestIntervalDays: number;
   safetyPrecautions: string[];
   antidoteNote: string;
+  matchedFromInput?: boolean;
 }
 
 export interface SoilHealthCardData {
@@ -20,6 +21,7 @@ export interface SoilHealthCardData {
   nitrogenKgPerAcre: number;
   phosphorusKgPerAcre: number;
   potassiumKgPerAcre: number;
+  phStatus: "Acidic" | "Optimal" | "Alkaline";
   recommendations: string[];
 }
 
@@ -37,6 +39,19 @@ const COMMON_PESTICIDE_PATTERNS: Record<string, PesticideLabelData> = {
       "Keep away from livestock and water bodies"
     ],
     antidoteNote: "No specific antidote. Treat symptomatically with gastric lavage."
+  },
+  metalaxyl: {
+    tradeName: "Ridomil Gold / Krilaxyl",
+    activeIngredient: "Metalaxyl-M + Mancozeb",
+    formulation: "68% WG / 72% WP",
+    recommendedDosagePerLiter: "2.0 - 2.5 g / Liter of water",
+    recommendedDosagePerAcre: "500 g / Acre (in 200L water)",
+    preHarvestIntervalDays: 10,
+    safetyPrecautions: [
+      "Do not mix with strongly alkaline sprays like Bordeaux mixture",
+      "Wear nitrile gloves and protective goggles during mixing"
+    ],
+    antidoteNote: "No specific antidote. Induce supportive respiratory and gastric care."
   },
   imidacloprid: {
     tradeName: "Confidor / Tata Mida",
@@ -63,51 +78,232 @@ const COMMON_PESTICIDE_PATTERNS: Record<string, PesticideLabelData> = {
       "Store in cool, dry place away from direct sunlight"
     ],
     antidoteNote: "Treat symptomatically. Avoid fat or oil induction."
+  },
+  azoxystrobin: {
+    tradeName: "Amistar / Amistar Top",
+    activeIngredient: "Azoxystrobin",
+    formulation: "23% SC (Suspension Concentrate)",
+    recommendedDosagePerLiter: "1.0 ml / Liter of water",
+    recommendedDosagePerAcre: "200 ml / Acre (in 200L water)",
+    preHarvestIntervalDays: 7,
+    safetyPrecautions: [
+      "Do not exceed 2 consecutive sprays to avoid fungal resistance",
+      "Toxic to aquatic organisms — avoid pond runoff"
+    ],
+    antidoteNote: "No specific antidote. Treat symptomatically."
+  },
+  fipronil: {
+    tradeName: "Regent / Jump",
+    activeIngredient: "Fipronil",
+    formulation: "5% SC (Suspension Concentrate)",
+    recommendedDosagePerLiter: "1.5 - 2.0 ml / Liter of water",
+    recommendedDosagePerAcre: "300 - 400 ml / Acre (in 200L water)",
+    preHarvestIntervalDays: 15,
+    safetyPrecautions: [
+      "Toxic to bees and fish — spray during late evening",
+      "Wear full-sleeve clothing and respirator mask"
+    ],
+    antidoteNote: "Treat symptomatically. Control convulsions with benzodiazepines under medical supervision."
+  },
+  hexaconazole: {
+    tradeName: "Contaf / Contaf Plus",
+    activeIngredient: "Hexaconazole",
+    formulation: "5% EC / 5% SC",
+    recommendedDosagePerLiter: "1.0 - 2.0 ml / Liter of water",
+    recommendedDosagePerAcre: "200 - 400 ml / Acre (in 200L water)",
+    preHarvestIntervalDays: 14,
+    safetyPrecautions: [
+      "Add non-ionic sticker (0.5ml/L) on waxy onion leaves",
+      "Do not spray during peak afternoon heat"
+    ],
+    antidoteNote: "No specific antidote. Perform gastric lavage and supportive therapy."
+  },
+  tebuconazole: {
+    tradeName: "Folicur / Nativo",
+    activeIngredient: "Tebuconazole",
+    formulation: "25.9% EC",
+    recommendedDosagePerLiter: "1.0 ml / Liter of water",
+    recommendedDosagePerAcre: "200 ml / Acre (in 200L water)",
+    preHarvestIntervalDays: 14,
+    safetyPrecautions: [
+      "Wear protective gloves and face shield",
+      "Avoid spray drift onto neighboring crops"
+    ],
+    antidoteNote: "Treat symptomatically. Contact nearest Primary Health Center."
+  },
+  chlorothalonil: {
+    tradeName: "Kavach / Bravo",
+    activeIngredient: "Chlorothalonil",
+    formulation: "75% WP (Wettable Powder)",
+    recommendedDosagePerLiter: "2.0 g / Liter of water",
+    recommendedDosagePerAcre: "400 - 500 g / Acre (in 200L water)",
+    preHarvestIntervalDays: 7,
+    safetyPrecautions: [
+      "Strong eye and skin irritant — wear goggles and gloves",
+      "Do not tank-mix with foliar oils"
+    ],
+    antidoteNote: "Wash exposed skin/eyes with plenty of water. Treat symptomatically."
+  },
+  neem: {
+    tradeName: "Neemazal / Eco-Neem",
+    activeIngredient: "Azadirachtin (Neem Oil)",
+    formulation: "1500 - 10000 PPM EC (Botanical)",
+    recommendedDosagePerLiter: "3.0 - 5.0 ml / Liter of water",
+    recommendedDosagePerAcre: "600 - 1000 ml / Acre",
+    preHarvestIntervalDays: 1,
+    safetyPrecautions: [
+      "Safe for honeybees and beneficial predators when sprayed in evening",
+      "Shake bottle well and mix with mild soap emulsifier"
+    ],
+    antidoteNote: "Low mammalian toxicity. Rinse eyes/skin with clean water if irritated."
   }
 };
+
+function parseMetric(text: string, patterns: RegExp[], fallback: number): number {
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (m && m[1]) {
+      const val = Number.parseFloat(m[1]);
+      if (Number.isFinite(val)) return val;
+    }
+  }
+  return fallback;
+}
 
 export class AgriOCREngine {
   // Parse pesticide container label from OCR text stream
   public parsePesticideLabel(rawText: string): PesticideLabelData {
-    const lower = rawText.toLowerCase();
+    const trimmed = rawText.trim();
+    const lower = trimmed.toLowerCase();
 
     for (const chemicalKey of Object.keys(COMMON_PESTICIDE_PATTERNS)) {
       if (lower.includes(chemicalKey)) {
-        return COMMON_PESTICIDE_PATTERNS[chemicalKey];
+        const base = COMMON_PESTICIDE_PATTERNS[chemicalKey];
+        const formulationMatch = trimmed.match(/\b(\d+(?:\.\d+)?%\s*(?:WP|WG|SL|EC|SC|SP|WDG|OD|PPM))\b/i);
+        return {
+          ...base,
+          formulation: formulationMatch ? `${formulationMatch[1].toUpperCase()} (Detected)` : base.formulation,
+          matchedFromInput: true,
+        };
       }
     }
 
-    // Default structured parse
+    // Attempt generic extraction from raw OCR text
+    const dosageMatch = trimmed.match(/(\d+(?:\.\d+)?\s*(?:g|gm|ml)\s*\/\s*(?:l|lit|liter|litre))/i);
+    const phiMatch = trimmed.match(/(?:phi|waiting|pre-harvest)[^\d]{0,15}(\d+)\s*days?/i);
+    const formulationMatch = trimmed.match(/\b(\d+(?:\.\d+)?%\s*(?:WP|WG|SL|EC|SC|SP|WDG|OD))\b/i);
+
     return {
-      tradeName: "Agricultural Agrochemical formulation",
-      activeIngredient: "Contact & Systemic Fungicide",
-      formulation: "Standard Commercial Grade",
-      recommendedDosagePerLiter: "2.0 g / Liter of water",
-      recommendedDosagePerAcre: "500 g / Acre",
-      preHarvestIntervalDays: 10,
+      tradeName: trimmed.split(/\r?\n/)[0]?.slice(0, 60) || "Agricultural Agrochemical Formulation",
+      activeIngredient: "Unlisted Agrochemical Formulation (Verify Label)",
+      formulation: formulationMatch ? formulationMatch[1].toUpperCase() : "Standard Commercial Grade",
+      recommendedDosagePerLiter: dosageMatch ? dosageMatch[1] : "2.0 g / Liter of water (Verify label)",
+      recommendedDosagePerAcre: "400 - 500 g or ml / Acre (in 200L water)",
+      preHarvestIntervalDays: phiMatch ? Number.parseInt(phiMatch[1], 10) : 10,
       safetyPrecautions: [
         "Use protective face shield and rubber gloves",
-        "Maintain minimum 7-day waiting period before crop harvest"
+        "Maintain minimum waiting period shown on container before crop harvest",
+        "Never spray against wind direction or before expected rainfall"
       ],
-      antidoteNote: "Contact nearest Primary Health Center (PHC) with container label."
+      antidoteNote: "Contact nearest Primary Health Center (PHC) with the container label.",
+      matchedFromInput: Boolean(dosageMatch || phiMatch || formulationMatch),
     };
   }
 
-  // Parse Government Soil Health Card values
-  public parseSoilHealthCard(_rawText: string): SoilHealthCardData {
+  // Parse Government Soil Health Card values from OCR text
+  public parseSoilHealthCard(rawText: string): SoilHealthCardData {
+    const text = rawText || "";
+
+    const sampleMatch = text.match(/(?:sample(?:\s*id)?|shc)[\s:#-]*([A-Z]{2,4}-?\d{3,8})/i);
+    const farmerMatch = text.match(
+      /farmer(?:\s*name)?[\s:-]+([A-Za-z][A-Za-z .]{1,35}?)(?=\s+(?:pH|OC|Organic|Nitrogen|Phosphor|Potassium|Sample|N\s*:|P\s*:|K\s*:|\d)|\r|\n|$)/i
+    );
+
+    const ph = parseMetric(text, [/\bpH\b[\s:=]*([0-9]+(?:\.[0-9]+)?)/i], 7.2);
+    const organicCarbonPercent = parseMetric(
+      text,
+      [/(?:organic\s*carbon|\bOC\b)[\s:=]*([0-9]+(?:\.[0-9]+)?)\s*%?/i],
+      0.58
+    );
+    const nitrogenKgPerAcre = parseMetric(
+      text,
+      [/(?:available\s*)?nitrogen[\s:=]*([0-9]+(?:\.[0-9]+)?)/i, /\bN\b[\s:=]+([0-9]+(?:\.[0-9]+)?)/i],
+      110
+    );
+    const phosphorusKgPerAcre = parseMetric(
+      text,
+      [/(?:available\s*)?phosphor(?:us|ous)[\s:=]*([0-9]+(?:\.[0-9]+)?)/i, /\bP\b[\s:=]+([0-9]+(?:\.[0-9]+)?)/i],
+      18
+    );
+    const potassiumKgPerAcre = parseMetric(
+      text,
+      [/(?:available\s*)?potassium[\s:=]*([0-9]+(?:\.[0-9]+)?)/i, /\bK\b[\s:=]+([0-9]+(?:\.[0-9]+)?)/i],
+      195
+    );
+
+    const phStatus: "Acidic" | "Optimal" | "Alkaline" =
+      ph < 6.5 ? "Acidic" : ph > 7.5 ? "Alkaline" : "Optimal";
+
+    const recommendations: string[] = [];
+
+    if (ph < 6.5) {
+      recommendations.push(
+        `Soil is acidic (pH ${ph}). Apply agricultural lime (200-300 kg/acre) before sowing to normalize nutrient uptake.`
+      );
+    } else if (ph > 7.5) {
+      recommendations.push(
+        `Soil is alkaline (pH ${ph}). Apply Gypsum @ 200 kg/acre along with elemental sulfur and organic compost.`
+      );
+    }
+
+    if (organicCarbonPercent < 0.5) {
+      recommendations.push(
+        `Low Organic Carbon (${organicCarbonPercent}%). Incorporate 3-4 tons/acre enriched FYM or green manure (Dhaincha).`
+      );
+    } else {
+      recommendations.push(
+        `Apply 2 tons/acre enriched Farm Yard Manure (FYM) to maintain Organic Carbon (${organicCarbonPercent}%).`
+      );
+    }
+
+    if (nitrogenKgPerAcre < 120) {
+      recommendations.push(
+        `Nitrogen is low (${nitrogenKgPerAcre} kg/acre). Split Urea application into 3 stages and drench Jeevamrutha (200L/acre).`
+      );
+    }
+
+    if (phosphorusKgPerAcre < 14) {
+      recommendations.push(
+        `Phosphorus is deficient (${phosphorusKgPerAcre} kg/acre). Apply Single Super Phosphate (SSP) + PSB bio-fertilizer at basal dose.`
+      );
+    }
+
+    if (potassiumKgPerAcre >= 180) {
+      recommendations.push(
+        `No chemical Potash required this season as soil reserve is sufficient (${potassiumKgPerAcre} kg/acre > 180 kg/acre).`
+      );
+    } else if (potassiumKgPerAcre < 110) {
+      recommendations.push(
+        `Potassium is low (${potassiumKgPerAcre} kg/acre). Apply Sulphate of Potash (SOP) @ 25-35 kg/acre before flowering.`
+      );
+    }
+
+    if (recommendations.length < 2) {
+      recommendations.push(
+        "Soil NPK balance is healthy. Maintain drip fertigation with balanced 19:19:19 NPK during peak vegetative growth."
+      );
+    }
+
     return {
-      sampleId: `SHC-MH-${Math.floor(100000 + Math.random() * 900000)}`,
-      farmerName: "Ramesh Kumar",
-      ph: 7.2, // Neutral optimal
-      organicCarbonPercent: 0.58, // Medium
-      nitrogenKgPerAcre: 110, // Slightly Low
-      phosphorusKgPerAcre: 18, // Medium
-      potassiumKgPerAcre: 195, // High
-      recommendations: [
-        "Apply 2 tons/acre enriched Farm Yard Manure (FYM) to enhance Organic Carbon.",
-        "Split Urea application into 3 stages rather than single basal dose to curb nitrogen volatilization.",
-        "No chemical Potash required this season as soil reserve is sufficient (>180 kg/acre)."
-      ]
+      sampleId: sampleMatch ? sampleMatch[1].toUpperCase() : "SHC-MH-88992",
+      farmerName: farmerMatch ? farmerMatch[1].trim() : "Registered Farmer",
+      ph: Number(ph.toFixed(2)),
+      organicCarbonPercent: Number(organicCarbonPercent.toFixed(2)),
+      nitrogenKgPerAcre: Math.round(nitrogenKgPerAcre),
+      phosphorusKgPerAcre: Math.round(phosphorusKgPerAcre),
+      potassiumKgPerAcre: Math.round(potassiumKgPerAcre),
+      phStatus,
+      recommendations,
     };
   }
 }
