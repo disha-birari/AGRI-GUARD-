@@ -14,7 +14,6 @@ export default function ConsultationPage() {
   
   const [messages, setMessages] = useState<any[]>([]);
   const [text, setText] = useState("");
-  const [isTyping, setIsTyping] = useState(false);
   const [loading, setLoading] = useState(true);
   
   // New Consult Form Context
@@ -22,7 +21,6 @@ export default function ConsultationPage() {
   const [disease, setDisease] = useState("Late Blight");
   
   const scrollRef = useRef<HTMLDivElement>(null);
-  const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Scroll to bottom helper
   const scrollToBottom = () => {
@@ -33,7 +31,8 @@ export default function ConsultationPage() {
 
   const fetchMessages = useCallback(async () => {
     try {
-      const res = await fetch("/api/chat");
+      const fid = user?.id || "guest";
+      const res = await fetch(`/api/chat?farmerId=${encodeURIComponent(fid)}`);
       if (res.ok) {
         const json = await res.json();
         setMessages(json.messages || []);
@@ -43,21 +42,18 @@ export default function ConsultationPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user?.id]);
 
   // Poll chat messages every 2 seconds
   useEffect(() => {
     fetchMessages();
     const interval = setInterval(fetchMessages, 2000);
-    return () => {
-      clearInterval(interval);
-      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
-    };
+    return () => clearInterval(interval);
   }, [fetchMessages]);
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, isTyping]);
+  }, [messages]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,8 +67,9 @@ export default function ConsultationPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          farmerId: user?.id || "guest",
           sender: "farmer",
-          senderName: user?.name || "Ramesh Kumar",
+          senderName: user?.name || "Farmer",
           text: messageText,
           crop: crop,
           disease: disease
@@ -81,55 +78,10 @@ export default function ConsultationPage() {
       
       if (res.ok) {
         await fetchMessages();
-        
-        // Trigger automated Expert Typing & Response simulator
-        simulateExpertResponse(messageText);
       }
     } catch (err) {
       console.error("Send error", err);
     }
-  };
-
-  // Simulated fallback expert responses based on keywords in farmer's queries
-  const simulateExpertResponse = (farmerQuery: string) => {
-    setIsTyping(true);
-    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
-    
-    typingTimerRef.current = setTimeout(async () => {
-      let replyText = "Thank you for the update. I am reviewing the details of your crop scan. Please ensure you keep soil moisture balanced.";
-      const queryLower = farmerQuery.toLowerCase();
-      
-      if (queryLower.includes("yellow") || queryLower.includes("blight") || queryLower.includes("tomato")) {
-        replyText = "For tomato leaf yellowing and blight concerns, apply a foliar spray of Trichoderma viride bio-fungicide (5g/L water) or Mancozeb (2g/L) immediately. Prune old lower leaves to prevent splash infection.";
-      } else if (queryLower.includes("onion") || queryLower.includes("mildew") || queryLower.includes("blotch")) {
-        replyText = "In onion crops, high morning dew causes Powdery Mildew and Purple Blotch. Apply Wettable Sulfur (3g/L) during cool morning hours, and stop all nitrogen fertilizers 3 weeks before harvest.";
-      } else if (queryLower.includes("rust") || queryLower.includes("wheat")) {
-        replyText = "Yellow Rust on wheat spreads fast via wind. If streaks are visible, spray Propiconazole 25% EC (1ml/L) immediately on affected rows and borders to contain spores.";
-      } else if (queryLower.includes("fertilizer") || queryLower.includes("spray") || queryLower.includes("npk")) {
-        replyText = "Generally, alternate organic neem spray with 19:19:19 NPK (4g/L) for vegetative boost. Avoid spraying if wind is high or if rain is expected within 6 hours.";
-      } else if (queryLower.includes("thank") || queryLower.includes("okay") || queryLower.includes("thanks")) {
-        replyText = "Glad to help! Keep scouting your plots twice a week. Let me know if you see any new leaf anomalies. Ram Ram!";
-      }
-
-      try {
-        const res = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sender: "expert",
-            senderName: "Dr. Priya Sharma",
-            text: replyText
-          })
-        });
-        if (res.ok) {
-          await fetchMessages();
-        }
-      } catch (err) {
-        console.error("Expert simulation response failed", err);
-      } finally {
-        setIsTyping(false);
-      }
-    }, 3000);
   };
 
   return (
@@ -237,6 +189,10 @@ export default function ConsultationPage() {
               <div style={{ display: "flex", justifyContent: "center", padding: 40, fontFamily: MRP, color: d.textMuted }}>
                 Loading consultation logs...
               </div>
+            ) : messages.length === 0 ? (
+              <div style={{ display: "flex", justifyContent: "center", padding: 40, fontFamily: MRP, color: d.textMuted, textAlign: "center" }}>
+                No messages in your consultation thread yet. Send your crop question below to connect with an agronomist.
+              </div>
             ) : (
               messages.map((m) => {
                 const isFarmer = m.sender === "farmer";
@@ -279,17 +235,6 @@ export default function ConsultationPage() {
               })
             )}
 
-            {/* Live Typing Simulator */}
-            {isTyping && (
-              <div style={{ alignSelf: "flex-start", display: "flex", flexDirection: "column", gap: 4 }}>
-                <div style={{ background: d.bgAlt, border: `1px solid ${d.border}`, padding: "10px 18px", borderRadius: "14px 14px 14px 2px", display: "flex", alignItems: "center", gap: 4 }}>
-                  <div style={{ width: 6, height: 6, borderRadius: "50%", background: d.textMuted, animation: "bounce 1s infinite alternate" }} />
-                  <div style={{ width: 6, height: 6, borderRadius: "50%", background: d.textMuted, animation: "bounce 1s infinite alternate 0.2s" }} />
-                  <div style={{ width: 6, height: 6, borderRadius: "50%", background: d.textMuted, animation: "bounce 1s infinite alternate 0.4s" }} />
-                </div>
-                <span style={{ fontFamily: MRP, fontSize: 10, color: d.textMuted, paddingLeft: 4 }}>Dr. Priya is typing advice...</span>
-              </div>
-            )}
           </div>
 
           {/* Chat Send Form */}

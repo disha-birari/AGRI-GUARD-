@@ -493,7 +493,7 @@ export default function Landing() {
             <div style={{ width:26,height:26,borderRadius:7,background:"#c4501a",display:"flex",alignItems:"center",justifyContent:"center" }}><Leaf size={12} color="#fff"/></div>
             <span style={{ fontFamily:PJS,fontWeight:800,fontSize:16,color:"#fff8f5" }}>AgriGuard</span>
           </div>
-          <p style={{ fontFamily:MRP,fontSize:12,color:"rgba(255,248,245,0.35)",margin:0 }}>© 2024 AgriGuard · Made for Indian Farmers · Kisan Mitr</p>
+          <p style={{ fontFamily:MRP,fontSize:12,color:"rgba(255,248,245,0.35)",margin:0 }}>© {new Date().getFullYear()} AgriGuard · Made for Indian Farmers · Kisan Mitr</p>
         </div>
       </footer>
     </div>

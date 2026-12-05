@@ -2,11 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import type { ReactNode, CSSProperties, ElementType } from "react";
-import { Camera, Mic, CloudRain, IndianRupee, AlertTriangle, TrendingUp, CheckCircle, Clock, Award, Radar, ArrowRight, ShieldCheck, Ban, Sparkles } from "lucide-react";
+import type { ReactNode, CSSProperties } from "react";
+import { Camera, CloudRain, IndianRupee, Award, Radar, ArrowRight, Sparkles } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { useAuth, useTheme } from "@/lib/context";
-import { WEATHER, MARKETS, HEALTH_CHART, COMMUNITY_ALERTS, SEASON_REPORT } from "@/lib/data";
 import { db } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
 
@@ -43,32 +42,52 @@ export default function MainDashboard() {
   const { d, isDark } = useTheme();
 
   const [scans, setScans] = useState<any[]>([]);
-  const [notifications, setNotifications] = useState<any[]>([]);
+  const [nearestAlert, setNearestAlert] = useState<any | null>(null);
+  const [bestMarket, setBestMarket] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
     async function loadData() {
       try {
-        const fetchedScans = await db.getScans(user?.id);
-        const fetchedNotifs = await db.getNotifications(user?.id);
+        const primaryCrop = user?.crops?.[0] || "Tomato";
+        const [fetchedScans, communityRes, marketRes] = await Promise.all([
+          db.getScans(user?.id),
+          fetch("/api/community?lat=19.9975&lon=73.7898&radius=35").then(r => (r.ok ? r.json() : null)).catch(() => null),
+          fetch(`/api/markets?crop=${encodeURIComponent(primaryCrop)}&weight=500`).then(r => (r.ok ? r.json() : null)).catch(() => null),
+        ]);
         if (active) {
           setScans(fetchedScans);
-          setNotifications(fetchedNotifs);
+          setNearestAlert(communityRes?.alerts?.[0] || null);
+          setBestMarket(marketRes?.bestMarket || null);
         }
       } catch (err) {
-        console.error("Failed to load dashboard data from Supabase", err);
+        console.error("Failed to load dashboard data", err);
       } finally {
         if (active) setLoading(false);
       }
     }
     loadData();
     return () => { active = false; };
-  }, [user?.id]);
+  }, [user?.id, user?.crops]);
 
-  const lastScan = scans[0] || { crop: "Tomato", disease: "Late Blight", confidence: 96, date: "Recent", status: "treated", img: "photo-1416879595882-3373a0480b5b", severity: "High" };
-  const bestMarket = MARKETS[0];
-  const nearestCommunityAlert = COMMUNITY_ALERTS[0];
+  const lastScan = scans[0] || null;
+
+  // Dynamic Crop Health Trend from user's own scans
+  const healthChartData = scans
+    .slice(0, 7)
+    .reverse()
+    .map((s, idx) => ({
+      date: s.date ? String(s.date).slice(0, 6) : `Scan ${idx + 1}`,
+      healthy: s.disease === "Healthy" ? 1 : 0,
+      diseased: s.disease === "Healthy" ? 0 : 1,
+    }));
+
+  // Dynamic Season Metrics from user's own scans
+  const totalScans = scans.length;
+  const diseasedStopped = scans.filter(s => s.disease !== "Healthy").length;
+  const estimatedYieldSavedKg = diseasedStopped * 240;
+  const estimatedProfitBoost = diseasedStopped * 7200;
 
   // The 3 Core Flowchart Branches
   const flowchartBranches = [
@@ -292,21 +311,30 @@ export default function MainDashboard() {
               <Radar size={16} color="#ba1a1a" />
               <SectionLabel>Community Outbreak Alert (Near You)</SectionLabel>
             </div>
-            <span style={{ fontFamily: MRP, fontWeight: 800, fontSize: 10, color: "#ba1a1a", background: "rgba(186,26,26,0.12)", padding: "2px 8px", borderRadius: 999 }}>
-              {nearestCommunityAlert.distanceKm} km away
-            </span>
+            {nearestAlert && (
+              <span style={{ fontFamily: MRP, fontWeight: 800, fontSize: 10, color: "#ba1a1a", background: "rgba(186,26,26,0.12)", padding: "2px 8px", borderRadius: 999 }}>
+                {nearestAlert.distanceKm} km away
+              </span>
+            )}
           </div>
 
-          <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 16, color: d.text, margin: "0 0 4px" }}>
-            {nearestCommunityAlert.crop}: {nearestCommunityAlert.disease} outbreak
-          </p>
-          <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: "0 0 12px" }}>
-            Location: {nearestCommunityAlert.location} · {nearestCommunityAlert.date}
-          </p>
-
-          <p style={{ fontFamily: MRP, fontSize: 13, color: d.textSub, margin: "0 0 14px", lineHeight: 1.45 }}>
-            💡 <strong>Preventive Action:</strong> {nearestCommunityAlert.advice}
-          </p>
+          {nearestAlert ? (
+            <>
+              <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 16, color: d.text, margin: "0 0 4px" }}>
+                {nearestAlert.crop}: {nearestAlert.disease} outbreak
+              </p>
+              <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: "0 0 12px" }}>
+                Location: {nearestAlert.location} · {nearestAlert.reportedTime || "Live"}
+              </p>
+              <p style={{ fontFamily: MRP, fontSize: 13, color: d.textSub, margin: "0 0 14px", lineHeight: 1.45 }}>
+                💡 <strong>Preventive Action:</strong> {nearestAlert.advice}
+              </p>
+            </>
+          ) : (
+            <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: "0 0 14px" }}>
+              {loading ? "Checking nearby outbreak radar…" : "No active outbreaks reported within 35 km."}
+            </p>
+          )}
 
           <button onClick={() => router.push("/app/notifications")} style={{ width: "100%", padding: "8px", borderRadius: 8, background: "rgba(186,26,26,0.08)", border: "1px solid rgba(186,26,26,0.2)", color: "#ba1a1a", fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
             View All Nearby Outbreak Alerts →
@@ -316,46 +344,60 @@ export default function MainDashboard() {
         {/* Digital Doctor Recent Scan Status */}
         <Card>
           <SectionLabel>Digital Doctor · Recent Leaf Diagnosis</SectionLabel>
-          <div style={{ display: "flex", gap: 14, alignItems: "flex-start", marginBottom: 12 }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`https://images.unsplash.com/${lastScan.img || "photo-1416879595882-3373a0480b5b"}?w=80&h=80&fit=crop&auto=format`} alt="" style={{ width: 60, height: 60, borderRadius: 10, objectFit: "cover", flexShrink: 0 }} />
-            <div style={{ flex: 1 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 2 }}>
-                <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 15, color: d.text, margin: 0 }}>{lastScan.disease}</p>
-                <StatusBadge status={lastScan.status} />
-              </div>
-              <p style={{ fontFamily: MRP, fontSize: 12, color: d.textSub, margin: "0 0 6px" }}>Host: <strong>{lastScan.crop}</strong> · {lastScan.date}</p>
-              
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <div style={{ flex: 1, height: 5, borderRadius: 999, background: d.bgMuted, overflow: "hidden" }}>
-                  <div style={{ width: `${lastScan.confidence}%`, height: "100%", borderRadius: 999, background: lastScan.confidence >= 90 ? "#456348" : "#c4501a" }} />
+          {lastScan ? (
+            <div style={{ display: "flex", gap: 14, alignItems: "flex-start", marginBottom: 12 }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`https://images.unsplash.com/${lastScan.img || "photo-1416879595882-3373a0480b5b"}?w=80&h=80&fit=crop&auto=format`} alt="" style={{ width: 60, height: 60, borderRadius: 10, objectFit: "cover", flexShrink: 0 }} />
+              <div style={{ flex: 1 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 2 }}>
+                  <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 15, color: d.text, margin: 0 }}>{lastScan.disease}</p>
+                  <StatusBadge status={lastScan.status} />
                 </div>
-                <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted }}>{lastScan.confidence}%</span>
+                <p style={{ fontFamily: MRP, fontSize: 12, color: d.textSub, margin: "0 0 6px" }}>Host: <strong>{lastScan.crop}</strong> · {lastScan.date}</p>
+                
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{ flex: 1, height: 5, borderRadius: 999, background: d.bgMuted, overflow: "hidden" }}>
+                    <div style={{ width: `${lastScan.confidence}%`, height: "100%", borderRadius: 999, background: lastScan.confidence >= 90 ? "#456348" : "#c4501a" }} />
+                  </div>
+                  <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted }}>{lastScan.confidence}%</span>
+                </div>
               </div>
             </div>
-          </div>
+          ) : (
+            <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: "0 0 14px" }}>
+              {loading ? "Loading your scan history…" : "No scans saved yet. Scan a crop leaf to start your farm health record."}
+            </p>
+          )}
           <button onClick={() => router.push("/app/scanner")} style={{ width: "100%", padding: "8px", borderRadius: 8, background: "rgba(196,80,26,0.08)", border: "1px solid rgba(196,80,26,0.2)", color: "#c4501a", fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
-            Open Treatment Plan (Organic / Chemical) →
+            {lastScan ? "Open Treatment Plan (Organic / Chemical) →" : "Scan Your First Leaf →"}
           </button>
         </Card>
 
         {/* Mandi-Pro Live Rate Best Match */}
         <Card>
           <SectionLabel>Mandi Pro · Real-Time Price Leader</SectionLabel>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
-            <div>
-              <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 16, color: d.text, margin: 0 }}>{bestMarket.name.split(",")[0]}</p>
-              <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>{bestMarket.km} km away · {bestMarket.demand}</p>
-            </div>
-            <div style={{ textAlign: "right" }}>
-              <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 18, color: "#c4501a", margin: 0 }}>₹{bestMarket.price}/qtl</p>
-              <p style={{ fontFamily: MRP, fontSize: 11, color: "#456348", fontWeight: 700, margin: 0 }}>+{bestMarket.delta} vs avg</p>
-            </div>
-          </div>
-          <div style={{ marginTop: 10, padding: "8px 12px", borderRadius: 8, background: "rgba(69,99,72,0.06)", border: "1px solid rgba(69,99,72,0.2)", display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-            <span style={{ fontFamily: MRP, fontSize: 12, color: "#456348" }}>Profit on 500kg harvest:</span>
-            <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 13, color: "#456348" }}>₹{((bestMarket.price * 5)).toLocaleString("en-IN")}</span>
-          </div>
+          {bestMarket ? (
+            <>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
+                <div>
+                  <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 16, color: d.text, margin: 0 }}>{bestMarket.name.split(",")[0]}</p>
+                  <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>{bestMarket.km} km away · {bestMarket.demand}</p>
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 18, color: "#c4501a", margin: 0 }}>₹{bestMarket.price}/qtl</p>
+                  <p style={{ fontFamily: MRP, fontSize: 11, color: bestMarket.delta >= 0 ? "#456348" : "#ba1a1a", fontWeight: 700, margin: 0 }}>{bestMarket.delta >= 0 ? `+${bestMarket.delta}` : bestMarket.delta} vs base</p>
+                </div>
+              </div>
+              <div style={{ marginTop: 10, padding: "8px 12px", borderRadius: 8, background: "rgba(69,99,72,0.06)", border: "1px solid rgba(69,99,72,0.2)", display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                <span style={{ fontFamily: MRP, fontSize: 12, color: "#456348" }}>Net profit on 500kg harvest:</span>
+                <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 13, color: "#456348" }}>₹{Number(bestMarket.netRevenue || 0).toLocaleString("en-IN")}</span>
+              </div>
+            </>
+          ) : (
+            <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: "0 0 14px" }}>
+              Loading live APMC market rates…
+            </p>
+          )}
           <button onClick={() => router.push("/app/markets")} style={{ width: "100%", padding: "8px", borderRadius: 8, background: "rgba(69,99,72,0.08)", border: "1px solid rgba(69,99,72,0.2)", color: "#456348", fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
             See Price Heatmap & Navigate →
           </button>
@@ -365,36 +407,46 @@ export default function MainDashboard() {
       {/* ── CROP HEALTH TREND & SEASON TRACKER ── */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 }}>
         <Card>
-          <SectionLabel>Crop Health Trend — Last 7 Scans</SectionLabel>
-          <div style={{ width: "100%", height: 160 }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={HEALTH_CHART} margin={{ top: 0, right: 8, bottom: 0, left: -20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={isDark ? "rgba(255,248,245,0.06)" : "rgba(35,26,19,0.06)"} />
-                <XAxis dataKey="date" tick={{ fontFamily: MRP, fontSize: 10, fill: d.textMuted }} tickLine={false} axisLine={false} />
-                <YAxis tick={{ fontFamily: MRP, fontSize: 10, fill: d.textMuted }} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 8, fontFamily: MRP, fontSize: 12 }} />
-                <Line type="monotone" dataKey="healthy" stroke="#456348" strokeWidth={2} dot={false} name="Healthy" />
-                <Line type="monotone" dataKey="diseased" stroke="#c4501a" strokeWidth={2} dot={false} name="Diseased" />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+          <SectionLabel>Crop Health Trend — Your Scans</SectionLabel>
+          {healthChartData.length > 0 ? (
+            <div style={{ width: "100%", height: 160 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={healthChartData} margin={{ top: 0, right: 8, bottom: 0, left: -20 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={isDark ? "rgba(255,248,245,0.06)" : "rgba(35,26,19,0.06)"} />
+                  <XAxis dataKey="date" tick={{ fontFamily: MRP, fontSize: 10, fill: d.textMuted }} tickLine={false} axisLine={false} />
+                  <YAxis tick={{ fontFamily: MRP, fontSize: 10, fill: d.textMuted }} tickLine={false} axisLine={false} />
+                  <Tooltip contentStyle={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 8, fontFamily: MRP, fontSize: 12 }} />
+                  <Line type="monotone" dataKey="healthy" stroke="#456348" strokeWidth={2} dot={false} name="Healthy" />
+                  <Line type="monotone" dataKey="diseased" stroke="#c4501a" strokeWidth={2} dot={false} name="Diseased" />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <div style={{ height: 160, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
+              <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: 0 }}>
+                Your crop health chart will populate automatically after you save leaf scans.
+              </p>
+            </div>
+          )}
         </Card>
 
         {/* Season Summary Widget */}
         <Card>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
             <SectionLabel>Season Profit Boost</SectionLabel>
-            <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: "#456348" }}>{SEASON_REPORT.seasonName}</span>
+            <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: "#456348" }}>
+              {totalScans} Saved Scan{totalScans === 1 ? "" : "s"}
+            </span>
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 14 }}>
             <div style={{ padding: "10px", borderRadius: 8, background: d.bgAlt }}>
               <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: 0 }}>Estimated Yield Saved</p>
-              <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 18, color: "#c4501a", margin: "2px 0 0" }}>{SEASON_REPORT.estimatedYieldSavedKg} kg</p>
+              <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 18, color: "#c4501a", margin: "2px 0 0" }}>{estimatedYieldSavedKg} kg</p>
             </div>
             <div style={{ padding: "10px", borderRadius: 8, background: d.bgAlt }}>
-              <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: 0 }}>Extra Profit Earned</p>
-              <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 18, color: "#456348", margin: "2px 0 0" }}>+₹{SEASON_REPORT.netFinancialGainINR.toLocaleString("en-IN")}</p>
+              <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: 0 }}>Est. Value Protected</p>
+              <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 18, color: "#456348", margin: "2px 0 0" }}>+₹{estimatedProfitBoost.toLocaleString("en-IN")}</p>
             </div>
           </div>
 

@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
-import { COMMUNITY_ALERTS } from "@/lib/data";
 
 type Filter = "all" | "community" | "unread" | "weather" | "price" | "disease";
 
@@ -26,7 +25,7 @@ export default function NotificationsAndCommunityAlerts() {
   const { user } = useAuth();
   const [filter, setFilter] = useState<Filter>("all");
   const [notifs, setNotifs] = useState<any[]>([]);
-  const [communityAlerts, setCommunityAlerts] = useState<any[]>(COMMUNITY_ALERTS);
+  const [communityAlerts, setCommunityAlerts] = useState<any[]>([]);
   const [userCoords, setUserCoords] = useState({ lat: 19.9975, lon: 73.7898 });
   const [hoveredAlert, setHoveredAlert] = useState<any | null>(null);
 
@@ -78,48 +77,18 @@ export default function NotificationsAndCommunityAlerts() {
     };
   }, [user?.id, userCoords]);
 
-  // Simulate a live outbreak reported by another farmer after 10 seconds
-  useEffect(() => {
-    const simTimeout = setTimeout(async () => {
-      try {
-        const res = await fetch("/api/community", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            crop: "Wheat",
-            disease: "Yellow Rust",
-            severity: "high",
-            lat: 19.9200, 
-            lon: 73.6800, 
-            location: "Igatpuri Hills Cluster",
-            advice: "High wind velocity will spread spores. Apply Propiconazole 25% EC @ 1ml/L immediately."
-          })
-        });
-        if (res.ok) {
-          toast.warning("🚨 EMERGENCY BROADCAST: New Wheat Yellow Rust outbreak reported 14.2 km away! Wind is blowing in your direction.", {
-            duration: 8000
-          });
-        }
-      } catch (e) {
-        console.error("Outbreak simulation failed", e);
-      }
-    }, 10000);
-
-    return () => clearTimeout(simTimeout);
-  }, []);
-
   const markAllRead = async () => {
     setNotifs(n => n.map(x => ({ ...x, read: true })));
     for (const n of notifs) {
       if (!n.read) {
-        await db.markNotificationRead(n.id);
+        await db.markNotificationRead(n.id, user?.id);
       }
     }
   };
 
   const markRead = async (id: string) => {
     setNotifs(n => n.map(x => x.id === id ? { ...x, read: true } : x));
-    await db.markNotificationRead(id);
+    await db.markNotificationRead(id, user?.id);
   };
 
   const unread = notifs.filter(n => !n.read).length;
@@ -349,6 +318,13 @@ export default function NotificationsAndCommunityAlerts() {
       {/* Notification List */}
       {filter !== "community" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {notifs.length === 0 && (
+            <div style={{ padding: 28, textAlign: "center", borderRadius: 14, background: d.card, border: `1px solid ${d.border}` }}>
+              <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: 0 }}>
+                No personal notifications yet. Price alerts, scan saves, and weather warnings for your account will appear here.
+              </p>
+            </div>
+          )}
           {notifs.filter(n => {
             if (filter === "unread") return !n.read;
             if (filter === "all") return true;

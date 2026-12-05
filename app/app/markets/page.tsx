@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { TrendingUp, TrendingDown, MapPin, IndianRupee, BarChart3, Navigation, Flame, Eye, Truck, ArrowUpRight, RefreshCw, Bell, BellRing, ShieldAlert, Sparkles, CheckCircle2 } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
+import { db } from "@/lib/db";
 import { toast } from "sonner";
 import { MARKETS } from "@/lib/data";
 import { PJS, MRP, shadow } from "@/lib/ds";
@@ -94,16 +95,24 @@ export default function MandiPro() {
     return () => clearInterval(interval);
   }, [bookingState]);
 
-  const handleAddAlert = (e: React.FormEvent) => {
+  useEffect(() => {
+    let active = true;
+    db.getPriceAlerts(user?.id).then(saved => {
+      if (active) setAlerts(saved);
+    });
+    return () => { active = false; };
+  }, [user?.id]);
+
+  const handleAddAlert = async (e: React.FormEvent) => {
     e.preventDefault();
-    const newAlert = {
-      id: `alert-${Date.now()}`,
-      crop: crop,
+    const savedAlert = await db.createPriceAlert({
+      user_id: user?.id || null,
+      crop,
       targetPrice: alertTargetPrice,
-      fired: false
-    };
-    setAlerts(prev => [...prev, newAlert]);
-    toast.success(`🔔 SMS Alert target set for ${crop} at ₹${alertTargetPrice}/qtl!`);
+      fired: false,
+    });
+    setAlerts(prev => [savedAlert, ...prev]);
+    toast.success(`🔔 Alert saved for ${crop} at ₹${alertTargetPrice}/qtl!`);
   };
 
   const startLogisticsBooking = () => {
@@ -392,9 +401,20 @@ export default function MandiPro() {
               </div>
 
               <div style={{ padding: "10px 14px", borderRadius: 8, background: d.bgAlt, border: `1px solid ${d.border}` }}>
-                <p style={{ fontFamily: MRP, fontSize: 12, color: d.textSub, margin: 0 }}>
-                  💡 <strong>Heatmap Insight:</strong> Mandis in the coastal belt (Vashi) are offering higher prices for {crop} due to weekend consumer demand surges in metropolitan markets.
-                </p>
+                {selectedMandi ? (
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                    <p style={{ fontFamily: MRP, fontSize: 12, color: d.text, margin: 0 }}>
+                      📍 <strong>{selectedMandi.name}</strong> · ₹{selectedMandi.price}/qtl · Est. Net: <strong style={{ color: "#456348" }}>₹{Math.round(selectedMandi.netRevenue).toLocaleString("en-IN")}</strong> ({selectedMandi.km} km)
+                    </p>
+                    <button onClick={() => openNavigation(selectedMandi)} style={{ padding: "5px 10px", borderRadius: 6, background: "#c4501a", color: "#fff", border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 11, cursor: "pointer" }}>
+                      Navigate →
+                    </button>
+                  </div>
+                ) : (
+                  <p style={{ fontFamily: MRP, fontSize: 12, color: d.textSub, margin: 0 }}>
+                    💡 <strong>Heatmap Tip:</strong> Click any mandi card above to inspect its net profit breakdown and launch GPS navigation.
+                  </p>
+                )}
               </div>
             </div>
           )}

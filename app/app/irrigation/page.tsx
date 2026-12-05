@@ -6,8 +6,17 @@ import {
   CheckCircle, Play, Pause, RefreshCw, AlertCircle, ShieldCheck
 } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
+import { db } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
 import { toast } from "sonner";
+
+const CROP_KC_CURVES: Record<string, [number, number, number]> = {
+  Tomato: [0.6, 1.15, 0.8],
+  Onion:  [0.7, 1.05, 0.75],
+  Wheat:  [0.4, 1.15, 0.4],
+  Chilli: [0.6, 1.05, 0.9],
+  Grapes: [0.3, 0.85, 0.45],
+};
 
 export default function SmartIrrigationPage() {
   const { d, isDark } = useTheme();
@@ -44,11 +53,12 @@ export default function SmartIrrigationPage() {
 
 
 
-  // Calculate Crop Coefficient Kc
+  // Calculate Crop-Specific Coefficient Kc (FAO-56)
   const getCropKc = () => {
-    if (cropAgeDays < 20) return 0.6; // Initial stage
-    if (cropAgeDays < 60) return 1.15; // Mid-season peak flowering/fruiting
-    return 0.8; // Maturity/harvest stage
+    const [initKc, midKc, lateKc] = CROP_KC_CURVES[crop] || [0.6, 1.15, 0.8];
+    if (cropAgeDays < 20) return initKc;
+    if (cropAgeDays < 65) return midKc;
+    return lateKc;
   };
 
   const soilRetentionFactor = soilType === "Black Cotton (Clayey)" ? 0.85 : soilType === "Red Loamy" ? 1.0 : 1.25;
@@ -108,7 +118,12 @@ export default function SmartIrrigationPage() {
         const next = l + 22; // +22 liters per second
         if (next >= totalFarmLiters) {
           setIsRunningDrip(false);
-          toast.success(`💧 Drip cycle completed! ${totalFarmLiters.toLocaleString()} Liters successfully irrigated.`);
+          db.createFarmRecord({
+            user_id: user?.id || null,
+            type: "Irrigation",
+            note: `Completed FAO-56 drip cycle on ${farmAcres} acres ${crop}: ${totalFarmLiters.toLocaleString()} L applied`,
+          });
+          toast.success(`💧 Drip cycle completed! ${totalFarmLiters.toLocaleString()} Liters logged to your Farm Records.`);
           return totalFarmLiters;
         }
         return next;
@@ -120,7 +135,7 @@ export default function SmartIrrigationPage() {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isRunningDrip, totalFarmLiters]);
+  }, [isRunningDrip, totalFarmLiters, crop, farmAcres, user?.id]);
 
   // Sync initial recommended minutes to countdown timer when not running
   useEffect(() => {

@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { 
-  ShieldAlert, Camera, CloudRain, CheckCircle, Download, 
-  MapPin, Clock, AlertTriangle, FileText, ArrowRight
+  ShieldAlert, Camera, CheckCircle, Download, FileText
 } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
+import { db } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
 
 export default function CropInsuranceLossPage() {
@@ -17,17 +17,71 @@ export default function CropInsuranceLossPage() {
   const [affectedAcres, setAffectedAcres] = useState(2.0);
   const [sumInsuredPerAcre, setSumInsuredPerAcre] = useState(45000);
   const [damageEstimatedPercent, setDamageEstimatedPercent] = useState(70);
-  const [uploadedImage, setUploadedImage] = useState<string | null>("https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=600&auto=format&fit=crop");
-  const [claimGenerated, setClaimGenerated] = useState(false);
+  const [uploadedImage, setUploadedImage] = useState<string | null>(null);
+  const [claimGenerated, setClaimGenerated] = useState<string | null>(null);
+  const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
+  const [liveWeatherStamp, setLiveWeatherStamp] = useState<string>("Fetching live satellite precipitation...");
+
+  useEffect(() => {
+    const fallbackLat = 19.9975;
+    const fallbackLon = 73.7898;
+
+    const loadWeather = async (lat: number, lon: number) => {
+      try {
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=precipitation_sum&timezone=auto`);
+        if (res.ok) {
+          const json = await res.json();
+          const rainMm = json.daily?.precipitation_sum?.[0] ?? 0;
+          setLiveWeatherStamp(`Live Open-Meteo Telemetry: ${rainMm}mm 24h precipitation`);
+        }
+      } catch {
+        setLiveWeatherStamp("Satellite telemetry unavailable offline");
+      }
+    };
+
+    if ("geolocation" in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          const c = { lat: Number(pos.coords.latitude.toFixed(4)), lon: Number(pos.coords.longitude.toFixed(4)) };
+          setCoords(c);
+          loadWeather(c.lat, c.lon);
+        },
+        () => {
+          setCoords({ lat: fallbackLat, lon: fallbackLon });
+          loadWeather(fallbackLat, fallbackLon);
+        }
+      );
+    } else {
+      setCoords({ lat: fallbackLat, lon: fallbackLon });
+      loadWeather(fallbackLat, fallbackLon);
+    }
+  }, []);
 
   const estimatedCompensation = Math.round((affectedAcres * sumInsuredPerAcre) * (damageEstimatedPercent / 100));
+
+  const handleGenerateClaim = async () => {
+    const saved = await db.createInsuranceClaim({
+      user_id: user?.id || null,
+      perilType,
+      crop,
+      affectedAcres,
+      sumInsuredPerAcre,
+      damagePercent: damageEstimatedPercent,
+      estimatedCompensation,
+      lat: coords?.lat,
+      lon: coords?.lon,
+    });
+    setClaimGenerated(saved.id || `PMFBY-${Math.round(estimatedCompensation / 100)}`);
+  };
 
   const handleDownloadDossier = () => {
     const content = [
       "AGRI-GUARD — PMFBY CROP LOSS CLAIM DOSSIER",
-      `Farmer: ${user?.name || "Ramesh Kumar"}`,
-      `Location: ${user?.village || "Igatpuri"}, ${user?.district || "Nashik"}, ${user?.state || "Maharashtra"}`,
-      `Coordinates: 19.9975° N, 73.7898° E`,
+      `Claim Reference: ${claimGenerated || "DRAFT"}`,
+      `Farmer: ${user?.name || "Registered Farmer"}`,
+      `Location: ${user?.village ? `${user.village}, ` : ""}${user?.district || "District"}, ${user?.state || "India"}`,
+      `Coordinates: ${coords ? `${coords.lat}° N, ${coords.lon}° E` : "GPS Pending"}`,
+      `Weather Stamp: ${liveWeatherStamp}`,
       `Peril / Calamity: ${perilType}`,
       `Insured Crop: ${crop}`,
       `Damaged Area: ${affectedAcres} Acres`,
@@ -113,7 +167,7 @@ export default function CropInsuranceLossPage() {
             </div>
 
             <button 
-              onClick={() => setClaimGenerated(true)}
+              onClick={handleGenerateClaim}
               style={{ width: "100%", padding: "12px", borderRadius: 8, background: "#ba1a1a", color: "#fff", border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
             >
               <FileText size={15} />Generate PMFBY Claim Dossier →
@@ -144,10 +198,10 @@ export default function CropInsuranceLossPage() {
                 </div>
               )}
               <p style={{ fontFamily: MRP, fontSize: 12, color: d.textSub, margin: "0 0 3px" }}>
-                📍 Coordinates: <strong>19.9975° N, 73.7898° E ({user?.district || "Nashik"}, MH)</strong>
+                📍 Coordinates: <strong>{coords ? `${coords.lat}° N, ${coords.lon}° E` : "Detecting GPS..."} ({user?.district || "Live Plot"})</strong>
               </p>
               <p style={{ fontFamily: MRP, fontSize: 12, color: d.textSub, margin: "0 0 3px" }}>
-                🌦️ Weather Satellite Stamp: <strong>Unseasonal hail recorded (42mm rain)</strong>
+                🌦️ <strong>{liveWeatherStamp}</strong>
               </p>
               <p style={{ fontFamily: MRP, fontSize: 12, color: "#456348", margin: 0, fontWeight: 700 }}>
                 ✓ Pre-filled for PMFBY Portal / Agriculture Insurance Company (AIC)
@@ -158,7 +212,7 @@ export default function CropInsuranceLossPage() {
               <div style={{ padding: "12px 14px", borderRadius: 10, background: "rgba(69,99,72,0.12)", border: "1px solid rgba(69,99,72,0.3)", marginBottom: 14, display: "flex", alignItems: "center", gap: 8 }}>
                 <CheckCircle size={16} color="#456348" />
                 <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 12, color: "#456348", margin: 0 }}>
-                  Dossier Ready for {user?.name || "Farmer"} — Ref #PMFBY-{Math.round(estimatedCompensation / 100)}
+                  Dossier Saved for {user?.name || "Farmer"} — Ref #{claimGenerated}
                 </p>
               </div>
             )}
