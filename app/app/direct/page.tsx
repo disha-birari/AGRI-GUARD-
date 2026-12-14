@@ -22,9 +22,11 @@ export default function DirectMarketplacePage() {
   // Pre-order Form State
   const [orderKg, setOrderKg] = useState<number>(10);
   const [isSocietyGroup, setIsSocietyGroup] = useState(false);
-  const [customerName, setCustomerName] = useState(user?.name || "Priya Sharma");
-  const [customerPhone, setCustomerPhone] = useState(user?.phone || "+91 98200 12345");
-  const [customerAddress, setCustomerAddress] = useState("Greenwood Society, Flat 402, Nashik");
+  const [customerName, setCustomerName] = useState(user?.name || "");
+  const [customerPhone, setCustomerPhone] = useState(user?.phone || "");
+  const [customerAddress, setCustomerAddress] = useState(
+    user?.village ? `${user.village}${user.district ? `, ${user.district}` : ""}` : user?.district || ""
+  );
   const [submitting, setSubmitting] = useState(false);
   const [orderReceipt, setOrderReceipt] = useState<any | null>(null);
 
@@ -66,11 +68,11 @@ export default function DirectMarketplacePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "create_batch",
-          farmerId: user?.id || "f-1",
-          farmerName: user?.name || "Ramesh Kumar",
-          farmerVillage: user?.village || "Nashik Rural",
-          farmerDistrict: user?.district || "Nashik",
-          farmerPhone: user?.phone || "+91 98231 44520",
+          farmerId: user?.id || "f-user",
+          farmerName: user?.name || "Farmer",
+          farmerVillage: user?.village || "",
+          farmerDistrict: user?.district || "",
+          farmerPhone: user?.phone || "",
           crop: newCrop,
           variety: newVariety,
           harvestSchedule: newHarvestSchedule,
@@ -207,6 +209,23 @@ export default function DirectMarketplacePage() {
       </div>
 
       {/* Harvest Batch Cards Grid */}
+      {!loading && batches.length === 0 ? (
+        <div style={{ padding: "40px 24px", borderRadius: 14, background: d.card, border: `1px solid ${d.border}`, textAlign: "center", marginBottom: 30 }}>
+          <ShoppingBag size={28} color={d.textMuted} style={{ margin: "0 auto 10px" }} />
+          <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 16, color: d.text, margin: "0 0 6px" }}>
+            No live harvest batches listed yet
+          </p>
+          <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: "0 0 18px" }}>
+            Publish your fresh harvest batch so local buyers and housing societies can pre-order directly from your farm.
+          </p>
+          <button
+            onClick={() => setIsListingModalOpen(true)}
+            style={{ padding: "10px 18px", borderRadius: 8, background: "#166534", color: "#fff", border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 13, cursor: "pointer" }}
+          >
+            + List Harvest Batch
+          </button>
+        </div>
+      ) : (
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 18, marginBottom: 30 }}>
         {batches.map(batch => {
           const savingsPerKg = batch.supermarketPricePerKg - batch.farmerPricePerKg;
@@ -305,6 +324,7 @@ export default function DirectMarketplacePage() {
           );
         })}
       </div>
+      )}
 
       {/* Pre-Order Modal */}
       {selectedBatch && (
