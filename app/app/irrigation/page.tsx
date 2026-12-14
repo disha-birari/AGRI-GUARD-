@@ -76,33 +76,47 @@ export default function SmartIrrigationPage() {
   const waterSavedLiters = Math.round(totalFarmLiters * 0.42); // 42% water saved vs flood irrigation
   const electricityUnitsSaved = (waterSavedLiters / 1000 * 0.75).toFixed(1);
 
-  // Fetch live weather parameters on load
+  // Fetch live weather & FAO-56 ET0 using browser GPS when available
   useEffect(() => {
-    async function loadLiveET() {
+    async function fetchForCoords(lat: number, lon: number) {
       try {
-        const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=19.9975&longitude=73.7898&current=temperature_2m,relative_humidity_2m,wind_speed_10m");
+        const res = await fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m&daily=et0_fao_evapotranspiration&timezone=auto`
+        );
         if (res.ok) {
           const json = await res.json();
-          const current = json.current;
-          // Simple FAO Penman-Monteith estimation for ET0
-          const temp = current.temperature_2m || 29;
-          const hum = current.relative_humidity_2m || 48;
-          const wind = current.wind_speed_10m || 8.5;
-          const et0 = Number(((0.0023 * (temp + 17.8) * Math.sqrt(Math.max(2, 38 - temp)) * (1 - hum/100) * 8) + 2.5).toFixed(1));
-          
+          const current = json.current || {};
+          const temp = current.temperature_2m ?? 29;
+          const hum = current.relative_humidity_2m ?? 48;
+          const wind = current.wind_speed_10m ?? 8.5;
+          const apiEt0 = json.daily?.et0_fao_evapotranspiration?.[0];
+          const computedEt0 =
+            typeof apiEt0 === "number" && apiEt0 > 0
+              ? Number(apiEt0.toFixed(1))
+              : Number(((0.0023 * (temp + 17.8) * Math.sqrt(Math.max(2, 38 - temp)) * (1 - hum / 100) * 8) + 2.5).toFixed(1));
+
           setWeatherData({
             temp,
             humidity: hum,
             windSpeed: wind,
             solarRadiationMj: 18.5,
-            et0MmPerDay: Math.max(2.5, Math.min(8.0, et0))
+            et0MmPerDay: Math.max(2.0, Math.min(9.0, computedEt0)),
           });
         }
-      } catch (err) {
-        console.log("Using baseline Penman-Monteith ET parameters");
+      } catch {
+        // Keep baseline ET0 parameters if offline
       }
     }
-    loadLiveET();
+
+    if (typeof navigator !== "undefined" && "geolocation" in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        pos => fetchForCoords(pos.coords.latitude, pos.coords.longitude),
+        () => fetchForCoords(19.9975, 73.7898),
+        { timeout: 5000 }
+      );
+    } else {
+      fetchForCoords(19.9975, 73.7898);
+    }
   }, []);
 
   // Live drip telemetry simulation loop
