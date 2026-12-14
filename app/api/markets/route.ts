@@ -92,22 +92,47 @@ export async function GET(req: NextRequest) {
 
     const quintals = weight / 100;
 
-    // Time-based live market fluctuation seed to reflect real-time live trading
-    const now = new Date();
-    const hourOfDay = now.getHours();
-    const fluctuationFactor = 1 + (Math.sin(hourOfDay) * 0.03); // +/- 3% live fluctuation
+    // Optional live AGMARKNET integration when DATA_GOV_API_KEY is configured
+    const dataGovKey = process.env.DATA_GOV_API_KEY;
+    let liveAgmarknetMap: Record<string, number> = {};
+    let source = "reference_apmc_baseline";
+    if (dataGovKey) {
+      try {
+        const res = await fetch(
+          `https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070?api-key=${encodeURIComponent(dataGovKey)}&format=json&limit=25&filters[commodity]=${encodeURIComponent(crop)}`,
+          { next: { revalidate: 900 } }
+        );
+        if (res.ok) {
+          const json = await res.json();
+          const records = Array.isArray(json.records) ? json.records : [];
+          for (const rec of records) {
+            const mName = String(rec.market || "").toLowerCase();
+            const modal = Number(rec.modal_price);
+            if (mName && !Number.isNaN(modal) && modal > 0) {
+              liveAgmarknetMap[mName] = modal;
+            }
+          }
+          if (Object.keys(liveAgmarknetMap).length > 0) {
+            source = "live_agmarknet";
+          }
+        }
+      } catch {
+        // Keep reference APMC baseline when AGMARKNET is unreachable
+      }
+    }
 
     const marketsData = MANDIS.map((mandi) => {
       const basePrice = mandi.basePriceMap[crop] || 2500;
-      const livePrice = Math.round(basePrice * fluctuationFactor);
+      const matchedLiveKey = Object.keys(liveAgmarknetMap).find(k => mandi.name.toLowerCase().includes(k));
+      const livePrice = matchedLiveKey ? liveAgmarknetMap[matchedLiveKey] : basePrice;
       const distanceKm = calculateDistance(userLat, userLon, mandi.lat, mandi.lon);
-      
+
       const transportCost = Math.round(distanceKm * mandi.transportCostPerQtlKm * quintals);
       const grossRevenue = livePrice * quintals;
       const netRevenue = Math.max(0, grossRevenue - transportCost);
 
-      const delta = Math.round((livePrice - basePrice) + (Math.random() * 40 - 20));
-      const demandStatus = delta > 50 ? "Surge (+15%)" : delta > 0 ? "High (+8%)" : "Stable";
+      const delta = Math.round(livePrice - basePrice);
+      const demandStatus = delta > 50 ? "Surge" : delta > 0 ? "Firm" : "Reference";
 
       return {
         id: mandi.id,
@@ -117,13 +142,12 @@ export async function GET(req: NextRequest) {
         lon: mandi.lon,
         km: distanceKm,
         price: livePrice,
-        delta: delta,
+        delta,
         demand: demandStatus,
         grossRevenue,
         transportCost,
         transportCostPerQtl: Math.round(distanceKm * mandi.transportCostPerQtlKm),
         netRevenue: Math.round(netRevenue),
-        arrivalVolumeTons: Math.round(300 + Math.random() * 400),
       };
     });
 
@@ -138,6 +162,7 @@ export async function GET(req: NextRequest) {
       crop,
       weightKg: weight,
       quintals,
+      source,
       markets: marketsData,
       bestMarket,
       netAdvantage,

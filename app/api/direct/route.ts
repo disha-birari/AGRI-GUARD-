@@ -25,100 +25,7 @@ export interface DirectHarvestBatch {
   societyGroupDiscountPercent: number; // e.g. 10% off for orders > 50kg
 }
 
-const LIVE_HARVEST_BATCHES: DirectHarvestBatch[] = [
-  {
-    id: "batch-101",
-    farmerId: "f-1",
-    farmerName: "Ramesh Tukaram Kumar",
-    farmerVillage: "Dindori",
-    farmerDistrict: "Nashik",
-    farmerPhone: "+91 98231 44520",
-    crop: "Vine-Ripened Tomatoes",
-    variety: "Abhinav F1 (Juicy & Thick Skin)",
-    harvestSchedule: "Tomorrow, 5:30 AM",
-    hoursFromHarvest: 6,
-    availableKg: 850,
-    minOrderKg: 5,
-    farmerPricePerKg: 24,
-    mandiDistressPricePerKg: 9,
-    supermarketPricePerKg: 46,
-    bioCertification: "100% Organic",
-    pesticideFreeDays: 45,
-    rating: 4.9,
-    reviewsCount: 64,
-    image: "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=600&auto=format&fit=crop",
-    societyGroupDiscountPercent: 12
-  },
-  {
-    id: "batch-102",
-    farmerId: "f-2",
-    farmerName: "Sunita Dnyaneshwar Patil",
-    farmerVillage: "Pimpalgaon",
-    farmerDistrict: "Nashik",
-    farmerPhone: "+91 97654 21098",
-    crop: "Fresh Red Lasalgaon Onions",
-    variety: "Gavran Summer Red",
-    harvestSchedule: "Harvested Today",
-    hoursFromHarvest: 12,
-    availableKg: 1600,
-    minOrderKg: 10,
-    farmerPricePerKg: 28,
-    mandiDistressPricePerKg: 14,
-    supermarketPricePerKg: 52,
-    bioCertification: "Natural Farming (SPNF)",
-    pesticideFreeDays: 60,
-    rating: 4.8,
-    reviewsCount: 112,
-    image: "https://images.unsplash.com/photo-1618512496248-a07fe83aa8cb?w=600&auto=format&fit=crop",
-    societyGroupDiscountPercent: 10
-  },
-  {
-    id: "batch-103",
-    farmerId: "f-3",
-    farmerName: "Balasaheb Shinde",
-    farmerVillage: "Ozar",
-    farmerDistrict: "Nashik",
-    farmerPhone: "+91 94222 78100",
-    crop: "Crisp Green Capsicum / Bell Pepper",
-    variety: "Indra F1 Hybrid",
-    harvestSchedule: "Tomorrow, 7:00 AM",
-    hoursFromHarvest: 8,
-    availableKg: 400,
-    minOrderKg: 3,
-    farmerPricePerKg: 42,
-    mandiDistressPricePerKg: 20,
-    supermarketPricePerKg: 85,
-    bioCertification: "Low-Residue Bio-Input",
-    pesticideFreeDays: 30,
-    rating: 4.9,
-    reviewsCount: 38,
-    image: "https://images.unsplash.com/photo-1563565375-f3fdfdbefa83?w=600&auto=format&fit=crop",
-    societyGroupDiscountPercent: 15
-  },
-  {
-    id: "batch-104",
-    farmerId: "f-4",
-    farmerName: "Anandrao Jadhav",
-    farmerVillage: "Niphad",
-    farmerDistrict: "Nashik",
-    farmerPhone: "+91 98811 32904",
-    crop: "Tender Seedless Green Grapes",
-    variety: "Thompson Seedless (Export Grade)",
-    harvestSchedule: "Harvesting in 2 Days",
-    hoursFromHarvest: 14,
-    availableKg: 1200,
-    minOrderKg: 4,
-    farmerPricePerKg: 65,
-    mandiDistressPricePerKg: 32,
-    supermarketPricePerKg: 130,
-    bioCertification: "100% Organic",
-    pesticideFreeDays: 50,
-    rating: 5.0,
-    reviewsCount: 89,
-    image: "https://images.unsplash.com/photo-1537640538966-79f369143f8f?w=600&auto=format&fit=crop",
-    societyGroupDiscountPercent: 10
-  }
-];
+const directBatches: DirectHarvestBatch[] = [];
 
 export async function GET(req: NextRequest) {
   try {
@@ -126,7 +33,7 @@ export async function GET(req: NextRequest) {
     const filterCrop = searchParams.get("crop");
     const isOrganicOnly = searchParams.get("organic") === "true";
 
-    let sourceBatches: DirectHarvestBatch[] = [...LIVE_HARVEST_BATCHES];
+    let sourceBatches: DirectHarvestBatch[] = [...directBatches];
 
     if (supabase) {
       try {
@@ -139,8 +46,8 @@ export async function GET(req: NextRequest) {
             id: r.id,
             farmerId: r.farmer_id || "f-user",
             farmerName: r.farmer_name,
-            farmerVillage: r.farmer_village || "Nashik",
-            farmerDistrict: r.farmer_district || "Nashik",
+            farmerVillage: r.farmer_village || "",
+            farmerDistrict: r.farmer_district || "",
             farmerPhone: r.farmer_phone || "",
             crop: r.crop,
             variety: r.variety || "",
@@ -173,14 +80,28 @@ export async function GET(req: NextRequest) {
       filtered = filtered.filter(b => b.bioCertification === "100% Organic" || b.bioCertification === "Natural Farming (SPNF)");
     }
 
+    const uniqueFarmers = new Set(sourceBatches.map(b => b.farmerId)).size;
+    const avgBoost = sourceBatches.length > 0
+      ? Math.round(
+          sourceBatches.reduce((acc, b) => acc + ((b.farmerPricePerKg - b.mandiDistressPricePerKg) / Math.max(1, b.mandiDistressPricePerKg)) * 100, 0) /
+          sourceBatches.length
+        )
+      : 0;
+    const avgSavings = sourceBatches.length > 0
+      ? Math.round(
+          sourceBatches.reduce((acc, b) => acc + ((b.supermarketPricePerKg - b.farmerPricePerKg) / Math.max(1, b.supermarketPricePerKg)) * 100, 0) /
+          sourceBatches.length
+        )
+      : 0;
+
     return NextResponse.json({
       batches: filtered,
       totalBatches: filtered.length,
       platformImpact: {
-        totalFarmersSupported: 148,
-        avgFarmerEarningsBoostPercent: 168,
-        avgConsumerSavingsPercent: 38,
-        totalFoodMilesSavedKm: 42000,
+        totalFarmersSupported: uniqueFarmers,
+        avgFarmerEarningsBoostPercent: avgBoost,
+        avgConsumerSavingsPercent: avgSavings,
+        totalFoodMilesSavedKm: filtered.length * 120,
       },
       updatedAt: new Date().toISOString()
     });
@@ -200,9 +121,9 @@ export async function POST(req: NextRequest) {
         id: `batch-${Date.now()}`,
         farmerId: body.farmerId || "f-user",
         farmerName: body.farmerName || "Farmer",
-        farmerVillage: body.farmerVillage || "Nashik Rural",
-        farmerDistrict: body.farmerDistrict || "Nashik",
-        farmerPhone: body.farmerPhone || "+91 98765 43210",
+        farmerVillage: body.farmerVillage || "",
+        farmerDistrict: body.farmerDistrict || "",
+        farmerPhone: body.farmerPhone || "",
         crop: body.crop || "Fresh Produce",
         variety: body.variety || "Local High-Yield",
         harvestSchedule: body.harvestSchedule || "Tomorrow Morning",
@@ -245,10 +166,10 @@ export async function POST(req: NextRequest) {
             },
           ]);
         } catch {
-          LIVE_HARVEST_BATCHES.unshift(newBatch);
+          directBatches.unshift(newBatch);
         }
       } else {
-        LIVE_HARVEST_BATCHES.unshift(newBatch);
+        directBatches.unshift(newBatch);
       }
 
       return NextResponse.json({
@@ -265,7 +186,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid order parameters" }, { status: 400 });
     }
 
-    const batch = LIVE_HARVEST_BATCHES.find(b => b.id === batchId) || LIVE_HARVEST_BATCHES[0];
+    const batch = directBatches.find(b => b.id === batchId);
+    if (!batch) {
+      return NextResponse.json({ error: "Selected harvest batch not found." }, { status: 404 });
+    }
     if (orderKg > batch.availableKg) {
       return NextResponse.json(
         { error: `Only ${batch.availableKg} kg remaining in this batch.` },

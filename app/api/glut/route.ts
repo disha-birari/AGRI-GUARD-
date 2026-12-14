@@ -140,11 +140,25 @@ const GLUT_DATABASE: Record<string, GlutForecast> = {
   }
 };
 
+function dynamicArrivalWindow(daysStart = 10, daysEnd = 16): string {
+  const fmt = (d: Date) => d.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" });
+  const start = new Date();
+  start.setDate(start.getDate() + daysStart);
+  const end = new Date();
+  end.setDate(end.getDate() + daysEnd);
+  return `${fmt(start)} – ${fmt(end)}`;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const crop = searchParams.get("crop") || "Tomato";
-    const forecast = GLUT_DATABASE[crop] || GLUT_DATABASE.Tomato;
+    const base = GLUT_DATABASE[crop] || GLUT_DATABASE.Tomato;
+    const forecast: GlutForecast = {
+      ...base,
+      crop,
+      peakArrivalDate: base.peakArrivalDate === "Stable arrivals" ? "Stable arrivals" : dynamicArrivalWindow(),
+    };
 
     return NextResponse.json({
       crop,

@@ -109,21 +109,28 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const fallbackText =
-      rawText?.trim() ||
-      (mode === "pesticide"
-        ? "DITHANE M-45 Mancozeb 75% WP Contact Fungicide"
-        : "Government of Maharashtra Soil Health Card Sample MH-88992 pH: 7.2 OC: 0.58% N: 110 P: 18 K: 195");
+    const cleanRaw = rawText?.trim();
+    if (!cleanRaw) {
+      return NextResponse.json(
+        {
+          error:
+            mode === "pesticide"
+              ? "Could not extract text from the label image. Please upload a clearer photo or paste the label text."
+              : "Could not extract text from the Soil Health Card. Please upload a clearer photo or paste the card text.",
+        },
+        { status: 400 }
+      );
+    }
 
     const data =
       mode === "pesticide"
-        ? agriOCREngine.parsePesticideLabel(fallbackText)
-        : agriOCREngine.parseSoilHealthCard(fallbackText);
+        ? agriOCREngine.parsePesticideLabel(cleanRaw)
+        : agriOCREngine.parseSoilHealthCard(cleanRaw);
 
     return NextResponse.json({
       mode,
       source: "local_ocr_engine",
-      extractedText: fallbackText,
+      extractedText: cleanRaw,
       data,
     });
   } catch (err: any) {

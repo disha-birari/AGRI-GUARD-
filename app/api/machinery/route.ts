@@ -19,83 +19,14 @@ export interface MachineryItem {
   image: string;
 }
 
-const MACHINERY_LISTINGS: MachineryItem[] = [
-  {
-    id: "m-1",
-    name: "Mahindra 575 DI (45 HP) + 7ft Rotavator",
-    category: "Tractor & Rotavator",
-    ownerName: "Pandurang Kulkarni",
-    ownerVillage: "Dindori",
-    ownerPhone: "+91 98223 90112",
-    distanceKm: 4.2,
-    rateType: "per_hour",
-    rateAmount: 650,
-    rating: 4.9,
-    completedBookings: 84,
-    availableFrom: "Available Today",
-    specs: "45 HP Dual Clutch, Heavy Duty Rotavator & MB Plough attachment",
-    driverIncluded: true,
-    image: "https://images.unsplash.com/photo-1595246140625-573b715d11dc?w=600&auto=format&fit=crop"
-  },
-  {
-    id: "m-2",
-    name: "Agri-Hexacopter 16L Precision Drone Sprayer",
-    category: "Drone Sprayer",
-    ownerName: "Chetan Deshmukh (Certified Pilot)",
-    ownerVillage: "Ozar Airport Belt",
-    ownerPhone: "+91 97631 88400",
-    distanceKm: 6.8,
-    rateType: "per_acre",
-    rateAmount: 450,
-    rating: 5.0,
-    completedBookings: 142,
-    availableFrom: "Slots Open Tomorrow Morning",
-    specs: "Covers 1 acre in 7 mins with ultra-low volume electrostatic nozzles (saves 90% water)",
-    driverIncluded: true,
-    image: "https://images.unsplash.com/photo-1527977966376-1c8408f9f108?w=600&auto=format&fit=crop"
-  },
-  {
-    id: "m-3",
-    name: "John Deere Multi-Crop Combine Harvester",
-    category: "Combine Harvester",
-    ownerName: "Bhausaheb Thorat",
-    ownerVillage: "Pimpalgaon",
-    ownerPhone: "+91 94231 66720",
-    distanceKm: 9.5,
-    rateType: "per_acre",
-    rateAmount: 1800,
-    rating: 4.8,
-    completedBookings: 56,
-    availableFrom: "Available from Feb 18",
-    specs: "Wheat, Soybean, and Gram harvesting with zero grain-shatter loss",
-    driverIncluded: true,
-    image: "https://images.unsplash.com/photo-1500937386664-56d1dfef3854?w=600&auto=format&fit=crop"
-  },
-  {
-    id: "m-4",
-    name: "Automatic Laser Land Leveler + Transmitter",
-    category: "Laser Land Leveler",
-    ownerName: "Anil Gite",
-    ownerVillage: "Niphad",
-    ownerPhone: "+91 98902 44310",
-    distanceKm: 12.0,
-    rateType: "per_hour",
-    rateAmount: 800,
-    rating: 4.9,
-    completedBookings: 47,
-    availableFrom: "Available Today",
-    specs: "Creates 100% precision flat field gradient, saves 30% irrigation water",
-    driverIncluded: true,
-    image: "https://images.unsplash.com/photo-1589923188900-85dae523342b?w=600&auto=format&fit=crop"
-  }
-];
+const machineryListings: MachineryItem[] = [];
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const category = searchParams.get("category");
 
-    let items: MachineryItem[] = [...MACHINERY_LISTINGS];
+    let items: MachineryItem[] = [...machineryListings];
 
     if (supabase) {
       try {
@@ -142,6 +73,55 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+
+    if (body.action === "create_listing") {
+      const newItem: MachineryItem = {
+        id: `m-${Date.now()}`,
+        name: body.name || "Farm Equipment",
+        category: body.category || "Tractor & Rotavator",
+        ownerName: body.ownerName || "Owner",
+        ownerVillage: body.ownerVillage || "",
+        ownerPhone: body.ownerPhone || "",
+        distanceKm: Number(body.distanceKm) || 5,
+        rateType: body.rateType === "per_acre" ? "per_acre" : "per_hour",
+        rateAmount: Number(body.rateAmount) || 500,
+        rating: 5.0,
+        completedBookings: 0,
+        availableFrom: body.availableFrom || "Available Today",
+        specs: body.specs || "",
+        driverIncluded: body.driverIncluded !== false,
+        image: body.image || "https://images.unsplash.com/photo-1595246140625-573b715d11dc?w=600&auto=format&fit=crop",
+      };
+
+      if (supabase) {
+        try {
+          await supabase.from("machinery_listings").insert([
+            {
+              id: newItem.id,
+              name: newItem.name,
+              category: newItem.category,
+              owner_name: newItem.ownerName,
+              owner_village: newItem.ownerVillage,
+              owner_phone: newItem.ownerPhone,
+              distance_km: newItem.distanceKm,
+              rate_type: newItem.rateType,
+              rate_amount: newItem.rateAmount,
+              available_from: newItem.availableFrom,
+              specs: newItem.specs,
+              driver_included: newItem.driverIncluded,
+              image: newItem.image,
+            },
+          ]);
+        } catch {
+          machineryListings.unshift(newItem);
+        }
+      } else {
+        machineryListings.unshift(newItem);
+      }
+
+      return NextResponse.json({ success: true, listing: newItem });
+    }
+
     const { machineryId, farmerName, farmerPhone, bookingDate, unitsRequested, totalEstimatedCost } = body;
 
     const bookingReceipt = {

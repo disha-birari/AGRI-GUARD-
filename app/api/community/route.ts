@@ -15,12 +15,17 @@ function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: numbe
   return Number((R * c).toFixed(1));
 }
 
-const REGIONAL_OUTBREAK_CLUSTERS = [
-  { id: "c1", crop: "Tomato", disease: "Late Blight", lat: 20.0800, lon: 73.9200, location: "Ozar / Niphad Belt", severity: "high", cases: 18, advice: "High humidity will accelerate fungal spore spread. Spray preventive Trichoderma viride (5g/L) or Mancozeb today." },
-  { id: "c2", crop: "Onion", disease: "Purple Blotch", lat: 20.1200, lon: 73.8100, location: "Dindori Agricultural Zone", severity: "medium", cases: 11, advice: "Morning dew index is high. Apply sulfur dust @ 3g/L or neem emulsion." },
-  { id: "c3", crop: "Chilli", disease: "Leaf Curl / Thrips", lat: 19.8500, lon: 74.0100, location: "Sinnar Border", severity: "medium", cases: 14, advice: "Install yellow and blue sticky traps across field perimeter to monitor vector entry." },
-  { id: "c4", crop: "Wheat", disease: "Early Rust", lat: 20.2500, lon: 74.1500, location: "Chandwad Hills", severity: "low", cases: 5, advice: "Check underside of wheat leaves for yellow-orange pustules." },
-];
+const communityOutbreaks: Array<{
+  id: string;
+  crop: string;
+  disease: string;
+  lat: number;
+  lon: number;
+  location: string;
+  severity: string;
+  cases: number;
+  advice: string;
+}> = [];
 
 export async function GET(req: NextRequest) {
   try {
@@ -29,7 +34,7 @@ export async function GET(req: NextRequest) {
     const userLon = Number(searchParams.get("lon")) || 73.7898;
     const radiusKm = Number(searchParams.get("radius")) || 35;
 
-    let clusters = [...REGIONAL_OUTBREAK_CLUSTERS];
+    let clusters = [...communityOutbreaks];
 
     if (supabase) {
       try {
@@ -90,8 +95,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Crop and disease are required" }, { status: 400 });
     }
 
-    const latNum = Number(lat) || 19.9975 + (Math.random() - 0.5) * 0.15;
-    const lonNum = Number(lon) || 73.7898 + (Math.random() - 0.5) * 0.15;
+    const latNum = Number(lat) || 19.9975;
+    const lonNum = Number(lon) || 73.7898;
 
     const newOutbreak = {
       id: `c-${Date.now()}`,
@@ -109,10 +114,10 @@ export async function POST(req: NextRequest) {
       try {
         await supabase.from("community_outbreaks").insert([newOutbreak]);
       } catch {
-        REGIONAL_OUTBREAK_CLUSTERS.unshift(newOutbreak);
+        communityOutbreaks.unshift(newOutbreak);
       }
     } else {
-      REGIONAL_OUTBREAK_CLUSTERS.unshift(newOutbreak);
+      communityOutbreaks.unshift(newOutbreak);
     }
 
     return NextResponse.json({
