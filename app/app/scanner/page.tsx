@@ -31,7 +31,7 @@ interface ScanResult {
   };
 }
 
-async function extractClientPixelFeatures(imageSrc: string): Promise<FoliarMLFeatures | null> {
+async function extractClientPixelFeatures(imageSrc: string, cropHint = "Crop"): Promise<FoliarMLFeatures | null> {
   if (typeof window === "undefined") return null;
   return new Promise(resolve => {
     const img = new window.Image();
@@ -47,7 +47,7 @@ async function extractClientPixelFeatures(imageSrc: string): Promise<FoliarMLFea
         if (!ctx) return resolve(null);
         ctx.drawImage(img, 0, 0, w, h);
         const imageData = ctx.getImageData(0, 0, w, h);
-        resolve(foliarMLClassifier.analyzePixels(imageData.data, w, h, "Tomato"));
+        resolve(foliarMLClassifier.analyzePixels(imageData.data, w, h, cropHint));
       } catch {
         resolve(null);
       }
@@ -242,11 +242,12 @@ export default function DigitalDoctorScanner() {
     }, 120);
 
     try {
-      const pixelMetrics = await extractClientPixelFeatures(image);
+      const cropHint = user?.crops?.[0] || "Crop";
+      const pixelMetrics = await extractClientPixelFeatures(image, cropHint);
       const res = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image, pixelMetrics }),
+        body: JSON.stringify({ image, cropHint, pixelMetrics }),
       });
 
       if (!res.ok) {
@@ -293,13 +294,10 @@ export default function DigitalDoctorScanner() {
       }
     } catch (err: any) {
       console.error(err);
-      const chosen = MOCK_RESULTS[Math.floor(Math.random() * MOCK_RESULTS.length)];
       clearInterval(interval);
-      setProgress(100);
-      setTimeout(() => {
-        setScanning(false);
-        setResult(chosen);
-      }, 300);
+      setProgress(0);
+      setScanning(false);
+      setErrorText(err?.message || "Failed to analyze leaf image. Please try again.");
     }
   };
 
