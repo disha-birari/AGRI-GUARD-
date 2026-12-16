@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ragEngine } from "@/lib/rag-engine";
 import { nlpEngine } from "@/lib/nlp-engine";
 import { generateGeminiContent } from "@/lib/gemini";
+import { voiceSemanticCache } from "@/lib/ai-cache";
 
 export async function POST(req: NextRequest) {
   let language = "Marathi";
@@ -30,6 +31,17 @@ export async function POST(req: NextRequest) {
       suggestedRoute: nlpAnalysis.suggestedRoute,
       actionLabel: nlpAnalysis.actionLabel,
     };
+
+    // STEP 1.5: RAG-lite Semantic Query Cache (<50ms repeat answers)
+    const cached = voiceSemanticCache.get(query, language);
+    if (cached.hit && cached.payload) {
+      return NextResponse.json({
+        ...cached.payload,
+        ...nlpMeta,
+        source: `semantic_cache_${cached.matchType || "exact"}`,
+        tokensSaved: true,
+      });
+    }
 
     // STEP 2: Local ICAR Agronomic RAG Vector & Semantic Search
     const ragResult = ragEngine.query(query, language);
@@ -109,14 +121,17 @@ ${cropContext ? `- Active Crops: ${cropContext}` : ""}
         }
       )) || ragResult.response;
 
-    return NextResponse.json({
+    const finalPayload = {
       response: replyText,
       language,
       source: "gemini_augmented_rag",
       confidence: 0.95,
       ...nlpMeta,
       isOffline: false
-    });
+    };
+    voiceSemanticCache.set(query, language, finalPayload);
+
+    return NextResponse.json(finalPayload);
   } catch (err: any) {
     console.error("Agri-Voice API error:", err);
     const fallback =

@@ -81,5 +81,56 @@ export async function generateGeminiContent(
     }
   }
 
-  throw lastError || new Error("All Gemini models failed");
+  // Multi-provider failover for text-only prompts: Groq -> OpenRouter
+  const hasImage = parts.some(p => Boolean(p.inlineData));
+  const combinedPrompt = parts.map(p => p.text || "").filter(Boolean).join("\n\n");
+
+  if (!hasImage && combinedPrompt) {
+    const groqKey = process.env.GROQ_API_KEY;
+    if (groqKey) {
+      try {
+        const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${groqKey}` },
+          body: JSON.stringify({
+            model: "llama-3.3-70b-versatile",
+            messages: [{ role: "user", content: combinedPrompt }],
+            temperature: 0.2,
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          const text = json?.choices?.[0]?.message?.content;
+          if (text) return text;
+        }
+      } catch (err: any) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+      }
+    }
+
+    const openRouterKey = process.env.OPENROUTER_API_KEY;
+    if (openRouterKey) {
+      try {
+        const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${openRouterKey}` },
+          body: JSON.stringify({
+            model: "google/gemini-2.0-flash-001",
+            messages: [{ role: "user", content: combinedPrompt }],
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          const text = json?.choices?.[0]?.message?.content;
+          if (text) return text;
+        }
+      } catch (err: any) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+      }
+    }
+  }
+
+  throw lastError || new Error("All LLM providers failed");
 }

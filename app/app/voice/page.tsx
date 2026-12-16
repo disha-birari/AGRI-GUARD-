@@ -7,6 +7,7 @@ import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
 import { UI_LANG_TO_VOICE } from "@/lib/i18n";
+import { StructuredAIResponse } from "@/components/StructuredAIResponse";
 
 interface Msg { 
   role: "user" | "bot"; 
@@ -421,14 +422,21 @@ export default function AgriVoicePage() {
               <div style={{ 
                 maxWidth: "80%", 
                 padding: "12px 16px", 
-                borderRadius: isUser ? "16px 16px 4px 16px" : "16px 16px 16px 4px", 
-                background: isUser ? "#c4501a" : (isDark ? "rgba(255,248,245,0.06)" : "#feeade"), 
-                color: isUser ? "#fff" : d.text,
+                borderRadius: isUser ? "14px 14px 4px 14px" : "14px 14px 14px 4px", 
+                background: isUser ? d.primary : d.bgAlt, 
+                color: isUser ? d.onPrimary : d.text,
+                border: isUser ? "none" : `1px solid ${d.border}`,
                 boxShadow: shadow(isDark, 1)
               }}>
-                <p style={{ fontFamily: MRP, fontSize: 14, lineHeight: 1.55, margin: "0 0 6px" }}>
-                  {m.text}
-                </p>
+                {isUser ? (
+                  <p style={{ fontFamily: MRP, fontSize: 14, lineHeight: 1.55, margin: "0 0 6px" }}>
+                    {m.text}
+                  </p>
+                ) : (
+                  <div style={{ marginBottom: 6 }}>
+                    <StructuredAIResponse content={m.text} />
+                  </div>
+                )}
 
                 {!isUser && (m.entities || m.suggestedRoute) && (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "8px 0 4px", alignItems: "center" }}>

@@ -409,6 +409,35 @@ runTest("SHA-256 helper produces deterministic 64-char hex digest", async () => 
 });
 
 // ─────────────────────────────────────────────────────────────
+// 16. DENSE EMBEDDINGS & SEMANTIC AI CACHE TEST
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 16: Dense Trigram Embeddings & Semantic AI Cache");
+
+import { embedTextLocal, cosineSimilarity } from "../lib/embeddings.ts";
+import { SemanticAICache } from "../lib/ai-cache.ts";
+
+runTest("Local 256-dim trigram embeddings give higher similarity to related crop queries", () => {
+  const vQuery = embedTextLocal("tomato leaf blight mancozeb spray");
+  const vRelated = embedTextLocal("tomato late blight fungicide mancozeb");
+  const vUnrelated = embedTextLocal("tractor rotavator hourly rental diesel");
+  assert.equal(vQuery.length, 256);
+  assert.ok(cosineSimilarity(vQuery, vRelated) > cosineSimilarity(vQuery, vUnrelated));
+});
+
+runTest("SemanticAICache serves exact & paraphrased queries in same language", () => {
+  const cache = new SemanticAICache();
+  cache.set("tomato late blight spray dosage", "English", { response: "Use Mancozeb 2.5g/L" });
+  const exact = cache.get("tomato late blight spray dosage", "English");
+  assert.equal(exact.hit, true);
+  assert.equal(exact.matchType, "exact");
+  const paraphrased = cache.get("spray dosage for tomato late blight", "English");
+  assert.equal(paraphrased.hit, true);
+  assert.equal(paraphrased.matchType, "semantic");
+  const otherLang = cache.get("tomato late blight spray dosage", "Marathi");
+  assert.equal(otherLang.hit, false);
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");
