@@ -212,7 +212,7 @@ export default function DigitalDoctorScanner() {
       );
       const isNonLeaf =
         data.mlMetrics?.isLeafLike === false ||
-        String(data.disease || "").toLowerCase().includes("not a leaf") ||
+        /not a (?:plant )?leaf|no (?:plant|leaf)|not plant/i.test(String(data.disease || "")) ||
         (!hasAnyTreatments && data.disease !== "Healthy");
 
       if (isNonLeaf || !data.treatments?.length) {
