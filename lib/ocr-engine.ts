@@ -7,25 +7,26 @@ export interface PesticideLabelData {
   formulation: string; // e.g. 75% WP, 17.8% SL
   recommendedDosagePerLiter: string;
   recommendedDosagePerAcre: string;
-  preHarvestIntervalDays: number;
+  preHarvestIntervalDays: number | null;
   safetyPrecautions: string[];
   antidoteNote: string;
-  matchedFromInput?: boolean;
+  matchedFromInput: boolean;
 }
 
 export interface SoilHealthCardData {
   sampleId: string;
   farmerName: string;
-  ph: number;
-  organicCarbonPercent: number;
-  nitrogenKgPerAcre: number;
-  phosphorusKgPerAcre: number;
-  potassiumKgPerAcre: number;
-  phStatus: "Acidic" | "Optimal" | "Alkaline";
+  ph: number | null;
+  organicCarbonPercent: number | null;
+  nitrogenKgPerAcre: number | null;
+  phosphorusKgPerAcre: number | null;
+  potassiumKgPerAcre: number | null;
+  phStatus: "Acidic" | "Optimal" | "Alkaline" | "Unknown";
   recommendations: string[];
+  matchedFromInput: boolean;
 }
 
-const COMMON_PESTICIDE_PATTERNS: Record<string, PesticideLabelData> = {
+const COMMON_PESTICIDE_PATTERNS: Record<string, Omit<PesticideLabelData, "matchedFromInput">> = {
   mancozeb: {
     tradeName: "Dithane M-45 / Indofil M-45",
     activeIngredient: "Mancozeb",
@@ -159,7 +160,7 @@ const COMMON_PESTICIDE_PATTERNS: Record<string, PesticideLabelData> = {
   }
 };
 
-function parseMetric(text: string, patterns: RegExp[], fallback: number): number {
+function parseMetricOrNull(text: string, patterns: RegExp[]): number | null {
   for (const re of patterns) {
     const m = text.match(re);
     if (m && m[1]) {
@@ -167,7 +168,7 @@ function parseMetric(text: string, patterns: RegExp[], fallback: number): number
       if (Number.isFinite(val)) return val;
     }
   }
-  return fallback;
+  return null;
 }
 
 export class AgriOCREngine {
@@ -192,21 +193,24 @@ export class AgriOCREngine {
     const dosageMatch = trimmed.match(/(\d+(?:\.\d+)?\s*(?:g|gm|ml)\s*\/\s*(?:l|lit|liter|litre))/i);
     const phiMatch = trimmed.match(/(?:phi|waiting|pre-harvest)[^\d]{0,15}(\d+)\s*days?/i);
     const formulationMatch = trimmed.match(/\b(\d+(?:\.\d+)?%\s*(?:WP|WG|SL|EC|SC|SP|WDG|OD))\b/i);
+    const matched = Boolean(dosageMatch || phiMatch || formulationMatch);
 
     return {
-      tradeName: trimmed.split(/\r?\n/)[0]?.slice(0, 60) || "Agricultural Agrochemical Formulation",
-      activeIngredient: "Unlisted Agrochemical Formulation (Verify Label)",
-      formulation: formulationMatch ? formulationMatch[1].toUpperCase() : "Standard Commercial Grade",
-      recommendedDosagePerLiter: dosageMatch ? dosageMatch[1] : "2.0 g / Liter of water (Verify label)",
-      recommendedDosagePerAcre: "400 - 500 g or ml / Acre (in 200L water)",
-      preHarvestIntervalDays: phiMatch ? Number.parseInt(phiMatch[1], 10) : 10,
+      tradeName: matched ? (trimmed.split(/\r?\n/)[0]?.slice(0, 60) || "Agrochemical Label") : "Unrecognized Input",
+      activeIngredient: matched
+        ? "Unlisted Agrochemical Formulation (Verify Label)"
+        : "No Registered Agrochemical Detected",
+      formulation: formulationMatch ? formulationMatch[1].toUpperCase() : "Not detected",
+      recommendedDosagePerLiter: dosageMatch ? dosageMatch[1] : "Not detected on label — do not guess dosage",
+      recommendedDosagePerAcre: "Not detected on label — verify container instructions",
+      preHarvestIntervalDays: phiMatch ? Number.parseInt(phiMatch[1], 10) : null,
       safetyPrecautions: [
         "Use protective face shield and rubber gloves",
         "Maintain minimum waiting period shown on container before crop harvest",
         "Never spray against wind direction or before expected rainfall"
       ],
       antidoteNote: "Contact nearest Primary Health Center (PHC) with the container label.",
-      matchedFromInput: Boolean(dosageMatch || phiMatch || formulationMatch),
+      matchedFromInput: matched,
     };
   }
 
@@ -219,91 +223,107 @@ export class AgriOCREngine {
       /farmer(?:\s*name)?[\s:-]+([A-Za-z][A-Za-z .]{1,35}?)(?=\s+(?:pH|OC|Organic|Nitrogen|Phosphor|Potassium|Sample|N\s*:|P\s*:|K\s*:|\d)|\r|\n|$)/i
     );
 
-    const ph = parseMetric(text, [/\bpH\b[\s:=]*([0-9]+(?:\.[0-9]+)?)/i], 7.2);
-    const organicCarbonPercent = parseMetric(
+    const ph = parseMetricOrNull(text, [/\bpH\b[\s:=]*([0-9]+(?:\.[0-9]+)?)/i]);
+    const organicCarbonPercent = parseMetricOrNull(
       text,
-      [/(?:organic\s*carbon|\bOC\b)[\s:=]*([0-9]+(?:\.[0-9]+)?)\s*%?/i],
-      0.58
+      [/(?:organic\s*carbon|\bOC\b)[\s:=]*([0-9]+(?:\.[0-9]+)?)\s*%?/i]
     );
-    const nitrogenKgPerAcre = parseMetric(
+    const nitrogenKgPerAcre = parseMetricOrNull(
       text,
-      [/(?:available\s*)?nitrogen[\s:=]*([0-9]+(?:\.[0-9]+)?)/i, /\bN\b[\s:=]+([0-9]+(?:\.[0-9]+)?)/i],
-      110
+      [/(?:available\s*)?nitrogen[\s:=]*([0-9]+(?:\.[0-9]+)?)/i, /\bN\b[\s:=]+([0-9]+(?:\.[0-9]+)?)/i]
     );
-    const phosphorusKgPerAcre = parseMetric(
+    const phosphorusKgPerAcre = parseMetricOrNull(
       text,
-      [/(?:available\s*)?phosphor(?:us|ous)[\s:=]*([0-9]+(?:\.[0-9]+)?)/i, /\bP\b[\s:=]+([0-9]+(?:\.[0-9]+)?)/i],
-      18
+      [/(?:available\s*)?phosphor(?:us|ous)[\s:=]*([0-9]+(?:\.[0-9]+)?)/i, /\bP\b[\s:=]+([0-9]+(?:\.[0-9]+)?)/i]
     );
-    const potassiumKgPerAcre = parseMetric(
+    const potassiumKgPerAcre = parseMetricOrNull(
       text,
-      [/(?:available\s*)?potassium[\s:=]*([0-9]+(?:\.[0-9]+)?)/i, /\bK\b[\s:=]+([0-9]+(?:\.[0-9]+)?)/i],
-      195
+      [/(?:available\s*)?potassium[\s:=]*([0-9]+(?:\.[0-9]+)?)/i, /\bK\b[\s:=]+([0-9]+(?:\.[0-9]+)?)/i]
     );
 
-    const phStatus: "Acidic" | "Optimal" | "Alkaline" =
-      ph < 6.5 ? "Acidic" : ph > 7.5 ? "Alkaline" : "Optimal";
+    const matchedFromInput =
+      ph !== null ||
+      organicCarbonPercent !== null ||
+      nitrogenKgPerAcre !== null ||
+      phosphorusKgPerAcre !== null ||
+      potassiumKgPerAcre !== null;
+
+    const phStatus: SoilHealthCardData["phStatus"] =
+      ph === null ? "Unknown" : ph < 6.5 ? "Acidic" : ph > 7.5 ? "Alkaline" : "Optimal";
 
     const recommendations: string[] = [];
 
-    if (ph < 6.5) {
+    if (!matchedFromInput) {
       recommendations.push(
-        `Soil is acidic (pH ${ph}). Apply agricultural lime (200-300 kg/acre) before sowing to normalize nutrient uptake.`
-      );
-    } else if (ph > 7.5) {
-      recommendations.push(
-        `Soil is alkaline (pH ${ph}). Apply Gypsum @ 200 kg/acre along with elemental sulfur and organic compost.`
-      );
-    }
-
-    if (organicCarbonPercent < 0.5) {
-      recommendations.push(
-        `Low Organic Carbon (${organicCarbonPercent}%). Incorporate 3-4 tons/acre enriched FYM or green manure (Dhaincha).`
+        "No Soil Health Card pH or NPK metrics were detected in this input. Upload a clearer card photo or paste text containing pH, OC, N, P, and K values."
       );
     } else {
-      recommendations.push(
-        `Apply 2 tons/acre enriched Farm Yard Manure (FYM) to maintain Organic Carbon (${organicCarbonPercent}%).`
-      );
-    }
+      if (ph !== null) {
+        if (ph < 6.5) {
+          recommendations.push(
+            `Soil is acidic (pH ${ph}). Apply agricultural lime (200-300 kg/acre) before sowing to normalize nutrient uptake.`
+          );
+        } else if (ph > 7.5) {
+          recommendations.push(
+            `Soil is alkaline (pH ${ph}). Apply Gypsum @ 200 kg/acre along with elemental sulfur and organic compost.`
+          );
+        }
+      }
 
-    if (nitrogenKgPerAcre < 120) {
-      recommendations.push(
-        `Nitrogen is low (${nitrogenKgPerAcre} kg/acre). Split Urea application into 3 stages and drench Jeevamrutha (200L/acre).`
-      );
-    }
+      if (organicCarbonPercent !== null) {
+        if (organicCarbonPercent < 0.5) {
+          recommendations.push(
+            `Low Organic Carbon (${organicCarbonPercent}%). Incorporate 3-4 tons/acre enriched FYM or green manure (Dhaincha).`
+          );
+        } else {
+          recommendations.push(
+            `Apply 2 tons/acre enriched Farm Yard Manure (FYM) to maintain Organic Carbon (${organicCarbonPercent}%).`
+          );
+        }
+      }
 
-    if (phosphorusKgPerAcre < 14) {
-      recommendations.push(
-        `Phosphorus is deficient (${phosphorusKgPerAcre} kg/acre). Apply Single Super Phosphate (SSP) + PSB bio-fertilizer at basal dose.`
-      );
-    }
+      if (nitrogenKgPerAcre !== null && nitrogenKgPerAcre < 120) {
+        recommendations.push(
+          `Nitrogen is low (${nitrogenKgPerAcre} kg/acre). Split Urea application into 3 stages and drench Jeevamrutha (200L/acre).`
+        );
+      }
 
-    if (potassiumKgPerAcre >= 180) {
-      recommendations.push(
-        `No chemical Potash required this season as soil reserve is sufficient (${potassiumKgPerAcre} kg/acre > 180 kg/acre).`
-      );
-    } else if (potassiumKgPerAcre < 110) {
-      recommendations.push(
-        `Potassium is low (${potassiumKgPerAcre} kg/acre). Apply Sulphate of Potash (SOP) @ 25-35 kg/acre before flowering.`
-      );
-    }
+      if (phosphorusKgPerAcre !== null && phosphorusKgPerAcre < 14) {
+        recommendations.push(
+          `Phosphorus is deficient (${phosphorusKgPerAcre} kg/acre). Apply Single Super Phosphate (SSP) + PSB bio-fertilizer at basal dose.`
+        );
+      }
 
-    if (recommendations.length < 2) {
-      recommendations.push(
-        "Soil NPK balance is healthy. Maintain drip fertigation with balanced 19:19:19 NPK during peak vegetative growth."
-      );
+      if (potassiumKgPerAcre !== null) {
+        if (potassiumKgPerAcre >= 180) {
+          recommendations.push(
+            `No chemical Potash required this season as soil reserve is sufficient (${potassiumKgPerAcre} kg/acre >= 180 kg/acre).`
+          );
+        } else if (potassiumKgPerAcre < 110) {
+          recommendations.push(
+            `Potassium is low (${potassiumKgPerAcre} kg/acre). Apply Sulphate of Potash (SOP) @ 25-35 kg/acre before flowering.`
+          );
+        }
+      }
+
+      if (recommendations.length === 0) {
+        recommendations.push(
+          "Detected soil metrics are within balanced agronomic ranges. Maintain drip fertigation with balanced 19:19:19 NPK during vegetative growth."
+        );
+      }
     }
 
     return {
-      sampleId: sampleMatch ? sampleMatch[1].toUpperCase() : "SHC-MH-88992",
-      farmerName: farmerMatch ? farmerMatch[1].trim() : "Registered Farmer",
-      ph: Number(ph.toFixed(2)),
-      organicCarbonPercent: Number(organicCarbonPercent.toFixed(2)),
-      nitrogenKgPerAcre: Math.round(nitrogenKgPerAcre),
-      phosphorusKgPerAcre: Math.round(phosphorusKgPerAcre),
-      potassiumKgPerAcre: Math.round(potassiumKgPerAcre),
+      sampleId: sampleMatch ? sampleMatch[1].toUpperCase() : "Not detected",
+      farmerName: farmerMatch ? farmerMatch[1].trim() : "Not specified",
+      ph: ph !== null ? Number(ph.toFixed(2)) : null,
+      organicCarbonPercent: organicCarbonPercent !== null ? Number(organicCarbonPercent.toFixed(2)) : null,
+      nitrogenKgPerAcre: nitrogenKgPerAcre !== null ? Math.round(nitrogenKgPerAcre) : null,
+      phosphorusKgPerAcre: phosphorusKgPerAcre !== null ? Math.round(phosphorusKgPerAcre) : null,
+      potassiumKgPerAcre: potassiumKgPerAcre !== null ? Math.round(potassiumKgPerAcre) : null,
       phStatus,
       recommendations,
+      matchedFromInput,
     };
   }
 }
