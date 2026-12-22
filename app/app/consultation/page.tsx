@@ -96,7 +96,7 @@ export default function ConsultationPage() {
           </span>
         </div>
         <h1 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 24, color: d.text, margin: 0 }}>
-          Expert Consult — Dr. Priya Sharma
+          Expert Consult — Certified Agronomist
         </h1>
         <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: "2px 0 0" }}>
           Live messaging & voice ledger consultation with certified agriculture pathologists.
@@ -162,22 +162,24 @@ export default function ConsultationPage() {
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <div style={{ position: "relative" }}>
                 <div style={{ width: 38, height: 38, borderRadius: "50%", background: "#436464", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: PJS, fontWeight: 800, fontSize: 13, color: "#fff" }}>
-                  PS
+                  AG
                 </div>
                 <div style={{ position: "absolute", bottom: 0, right: 0, width: 9, height: 9, borderRadius: "50%", background: "#456348", border: `2px solid ${d.card}` }} />
               </div>
               <div>
-                <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 14, color: d.text, margin: 0 }}>Dr. Priya Sharma</p>
+                <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 14, color: d.text, margin: 0 }}>
+                  {messages.find(m => m.sender === "expert")?.senderName || "Agronomist Desk"}
+                </p>
                 <p style={{ fontFamily: MRP, fontSize: 11, color: "#456348", fontWeight: 700, margin: 0 }}>
-                  ● Chief Agricultural Expert (Online)
+                  ● Live Consultation Queue
                 </p>
               </div>
             </div>
             <button 
-              onClick={() => window.open("tel:+918765432109")} 
+              onClick={() => window.open("tel:18001801551")} 
               style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, background: "rgba(69,99,72,0.1)", border: "1px solid rgba(69,99,72,0.25)", color: "#456348", fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer" }}
             >
-              <Phone size={13} />Call Krishi Helpline
+              <Phone size={13} />Call Kisan Helpline (1800-180-1551)
             </button>
           </div>
 

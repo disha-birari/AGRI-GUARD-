@@ -58,57 +58,6 @@ async function extractClientPixelFeatures(imageSrc: string, cropHint = "Crop"): 
   });
 }
 
-const MOCK_RESULTS: ScanResult[] = [
-  { 
-    disease: "Late Blight", 
-    confidence: 96, 
-    crop: "Tomato", 
-    severity: "High", 
-    desc: DISEASE_KNOWLEDGE["Late Blight"].desc, 
-    treatments: DISEASE_KNOWLEDGE["Late Blight"].treatments.chemical,
-    organicTreatments: DISEASE_KNOWLEDGE["Late Blight"].treatments.organic,
-    chemicalTreatments: DISEASE_KNOWLEDGE["Late Blight"].treatments.chemical,
-    preventive: DISEASE_KNOWLEDGE["Late Blight"].treatments.preventive,
-    timeWindow: DISEASE_KNOWLEDGE["Late Blight"].treatments.timeWindow,
-  },
-  { 
-    disease: "Early Blight", 
-    confidence: 89, 
-    crop: "Tomato", 
-    severity: "Medium", 
-    desc: DISEASE_KNOWLEDGE["Early Blight"].desc, 
-    treatments: DISEASE_KNOWLEDGE["Early Blight"].treatments.chemical,
-    organicTreatments: DISEASE_KNOWLEDGE["Early Blight"].treatments.organic,
-    chemicalTreatments: DISEASE_KNOWLEDGE["Early Blight"].treatments.chemical,
-    preventive: DISEASE_KNOWLEDGE["Early Blight"].treatments.preventive,
-    timeWindow: DISEASE_KNOWLEDGE["Early Blight"].treatments.timeWindow,
-  },
-  { 
-    disease: "Powdery Mildew", 
-    confidence: 84, 
-    crop: "Onion", 
-    severity: "Medium", 
-    desc: DISEASE_KNOWLEDGE["Powdery Mildew"].desc, 
-    treatments: DISEASE_KNOWLEDGE["Powdery Mildew"].treatments.chemical,
-    organicTreatments: DISEASE_KNOWLEDGE["Powdery Mildew"].treatments.organic,
-    chemicalTreatments: DISEASE_KNOWLEDGE["Powdery Mildew"].treatments.chemical,
-    preventive: DISEASE_KNOWLEDGE["Powdery Mildew"].treatments.preventive,
-    timeWindow: DISEASE_KNOWLEDGE["Powdery Mildew"].treatments.timeWindow,
-  },
-  { 
-    disease: "Healthy", 
-    confidence: 99, 
-    crop: "Tomato", 
-    severity: "None", 
-    desc: DISEASE_KNOWLEDGE["Healthy"].desc, 
-    treatments: DISEASE_KNOWLEDGE["Healthy"].treatments.chemical,
-    organicTreatments: DISEASE_KNOWLEDGE["Healthy"].treatments.organic,
-    chemicalTreatments: DISEASE_KNOWLEDGE["Healthy"].treatments.chemical,
-    preventive: DISEASE_KNOWLEDGE["Healthy"].treatments.preventive,
-    timeWindow: DISEASE_KNOWLEDGE["Healthy"].treatments.timeWindow,
-  },
-];
-
 export default function DigitalDoctorScanner() {
   const router = useRouter();
   const { d, isDark } = useTheme();

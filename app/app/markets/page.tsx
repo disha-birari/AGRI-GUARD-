@@ -5,7 +5,6 @@ import { TrendingUp, TrendingDown, MapPin, IndianRupee, BarChart3, Navigation, F
 import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
 import { toast } from "sonner";
-import { MARKETS } from "@/lib/data";
 import { PJS, MRP, shadow } from "@/lib/ds";
 
 const CROPS_LIST = ["Tomato", "Onion", "Potato", "Chilli", "Wheat", "Rice", "Cotton", "Soybean", "Garlic"];
@@ -26,14 +25,8 @@ export default function MandiPro() {
 
   const [userCoords, setUserCoords] = useState<{ lat: number; lon: number }>({ lat: 19.9975, lon: 73.7898 });
 
-  // Ticker rates & alerts state
-  const [tickerRates, setTickerRates] = useState<any[]>([
-    { crop: "Tomato", mandi: "Vashi APMC", price: 3100, change: 240 },
-    { crop: "Onion", mandi: "Pimpalgaon", price: 2980, change: 160 },
-    { crop: "Wheat", mandi: "Lasalgaon", price: 2920, change: 110 },
-    { crop: "Capsicum", mandi: "Pune APMC", price: 4120, change: 350 },
-    { crop: "Grapes", mandi: "Nashik APMC", price: 8400, change: -120 }
-  ]);
+  // Ticker rates & alerts state derived from live /api/markets
+  const [tickerRates, setTickerRates] = useState<any[]>([]);
   const [alerts, setAlerts] = useState<any[]>([]);
   const [alertTargetPrice, setAlertTargetPrice] = useState(3150);
 
@@ -41,24 +34,6 @@ export default function MandiPro() {
   const [bookingState, setBookingState] = useState<"idle" | "requesting" | "assigned" | "enroute">("idle");
   const [bookingEta, setBookingEta] = useState(8);
   const [pickupTimeLabel, setPickupTimeLabel] = useState("");
-
-  // Price fluctuations & Alert trigger checker
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setTickerRates(prev => prev.map(rate => {
-        const delta = Math.floor((Math.random() - 0.45) * 40); // slightly positive
-        const nextPrice = rate.price + delta;
-
-        return {
-          ...rate,
-          price: nextPrice,
-          change: rate.change + delta
-        };
-      }));
-    }, 8000);
-
-    return () => clearInterval(interval);
-  }, []);
 
   useEffect(() => {
     setAlerts(prev => {
@@ -76,24 +51,6 @@ export default function MandiPro() {
       return changed ? next : prev;
     });
   }, [tickerRates]);
-
-  // Simulated countdown for EV truck arrival
-  useEffect(() => {
-    if (bookingState !== "enroute") return;
-    const interval = setInterval(() => {
-      setBookingEta(eta => {
-        if (eta <= 1) {
-          clearInterval(interval);
-          setBookingState("idle");
-          toast.success("🚚 EV Transport Arrival: Driver Balwinder Singh has arrived at Igatpuri plot to load crop!");
-          return 0;
-        }
-        return eta - 1;
-      });
-    }, 1500);
-
-    return () => clearInterval(interval);
-  }, [bookingState]);
 
   useEffect(() => {
     let active = true;
@@ -145,9 +102,17 @@ export default function MandiPro() {
       const res = await fetch(`/api/markets?crop=${encodeURIComponent(crop)}&weight=${weight}&lat=${userCoords.lat}&lon=${userCoords.lon}`);
       if (res.ok) {
         const data = await res.json();
-        setLiveMarkets(data.markets);
-        setBestMarket(data.bestMarket);
-        setNetAdvantage(data.netAdvantage);
+        setLiveMarkets(data.markets || []);
+        setBestMarket(data.bestMarket || null);
+        setNetAdvantage(data.netAdvantage || 0);
+        setTickerRates(
+          (data.markets || []).slice(0, 5).map((m: any) => ({
+            crop,
+            mandi: m.name.split(",")[0],
+            price: m.price,
+            change: m.delta || 0,
+          }))
+        );
         setLastUpdated(new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }));
       }
     } catch (err) {
@@ -162,12 +127,7 @@ export default function MandiPro() {
   }, [crop, weight, userCoords]);
 
   const qtl = weight / 100;
-  const sortedByNetProfit = liveMarkets.length > 0 ? liveMarkets : MARKETS.map(m => {
-    const grossRevenue = m.price * qtl;
-    const transportTotal = (m.transportCostPerQtl || 80) * qtl;
-    const netRevenue = grossRevenue - transportTotal;
-    return { ...m, grossRevenue, transportTotal, netRevenue, arrivalVolumeTons: 340 };
-  });
+  const sortedByNetProfit = liveMarkets;
 
   const activeBest = bestMarket || sortedByNetProfit[0];
 
