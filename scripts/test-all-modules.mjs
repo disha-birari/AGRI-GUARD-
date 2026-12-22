@@ -325,12 +325,13 @@ console.log("\n▶ MODULE 13: Local Computer Vision & Foliar ML Feature Extracto
 
 import { foliarMLClassifier } from "../lib/ml-classifier.ts";
 
-runTest("Foliar ML extracts chlorophyll index and necrosis ratios locally", () => {
-  const mockBase64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP...";
-  const features = foliarMLClassifier.analyzeFeatures(mockBase64, "Tomato");
-  assert.ok(features.chlorophyllIndex >= 0 && features.chlorophyllIndex <= 100);
-  assert.ok(features.necrosisSpotRatio >= 0 && features.necrosisSpotRatio <= 100);
-  assert.ok(["High", "Medium", "Low", "Healthy"].includes(features.estimatedSeverity));
+runTest("Foliar ML analyzeFeatures does NOT fabricate diagnoses from non-image text", () => {
+  const invalid = foliarMLClassifier.analyzeFeatures("this is not an image", "Tomato");
+  assert.equal(invalid.isLeafLike, false);
+  assert.equal(invalid.confidenceScore, 0);
+  assert.equal(invalid.chlorophyllIndex, 0);
+  assert.equal(invalid.necrosisSpotRatio, 0);
+  assert.equal(invalid.predictedCondition, "Invalid Image Payload");
 });
 
 runTest("Foliar ML analyzePixels distinguishes healthy green leaf vs non-leaf pixels", () => {

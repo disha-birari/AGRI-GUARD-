@@ -6,23 +6,69 @@ import { cleanJsonResponse, generateGeminiContent, resolveImageData } from "@/li
 export async function POST(req: NextRequest) {
   let cropHint = "Crop";
   let mlFeatures: any = null;
+  let hasPixelMetrics = false;
   try {
     const body = await req.json();
     const { image, pixelMetrics } = body;
     cropHint = body.cropHint || "Crop";
-    if (!image) {
+    if (!image || typeof image !== "string") {
       return NextResponse.json({ error: "Missing image data" }, { status: 400 });
     }
 
-    // STEP 1: Use real decoded pixel metrics from client canvas when available, else server fallback
-    mlFeatures =
-      pixelMetrics && typeof pixelMetrics.chlorophyllIndex === "number"
-        ? pixelMetrics
-        : foliarMLClassifier.analyzeFeatures(image, cropHint);
+    const trimmedImage = image.trim();
+    const isValidImageFormat =
+      /^data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+$/.test(trimmedImage) ||
+      /^https?:\/\/\S+$/i.test(trimmedImage);
+
+    if (!isValidImageFormat) {
+      return NextResponse.json(
+        { error: "Invalid image data. Please upload or capture a valid crop leaf photo (data:image/* or http/https URL)." },
+        { status: 400 }
+      );
+    }
+
+    // STEP 1: Use real decoded pixel metrics from client canvas when available
+    hasPixelMetrics = Boolean(
+      pixelMetrics &&
+      typeof pixelMetrics.chlorophyllIndex === "number" &&
+      pixelMetrics.analysisMode === "pixel_rgb_hsv"
+    );
+    mlFeatures = hasPixelMetrics
+      ? pixelMetrics
+      : foliarMLClassifier.analyzeFeatures(trimmedImage, cropHint);
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      // Local ICAR RAG Grounded Diagnosis
+      if (!hasPixelMetrics) {
+        return NextResponse.json(
+          { error: "Diagnosis unavailable: no browser pixel metrics were provided and GEMINI_API_KEY is not configured." },
+          { status: 422 }
+        );
+      }
+
+      if (!mlFeatures.isLeafLike) {
+        return NextResponse.json({
+          crop: cropHint,
+          disease: "Not a leaf / low foliage signal",
+          confidence: mlFeatures.confidenceScore,
+          severity: "None",
+          desc: `Browser pixel CV detected only ${mlFeatures.foliageCoveragePercent}% plant foliage coverage. Please frame a clear close-up of a crop leaf.`,
+          timeWindow: "Retake leaf photo",
+          organicTreatments: [],
+          chemicalTreatments: [],
+          treatments: [],
+          mlMetrics: {
+            chlorophyllIndex: mlFeatures.chlorophyllIndex,
+            chlorosisYellowIndex: mlFeatures.chlorosisYellowIndex,
+            necrosisSpotRatio: mlFeatures.necrosisSpotRatio,
+            foliageCoveragePercent: mlFeatures.foliageCoveragePercent,
+            isLeafLike: mlFeatures.isLeafLike,
+            source: "pixel_rgb_hsv"
+          }
+        });
+      }
+
+      // Local ICAR RAG Grounded Diagnosis using real pixel metrics
       const ragMatch = ragEngine.query(`${cropHint} ${mlFeatures.predictedCondition}`);
       const fallbackRecord = ragMatch.bestMatch;
 
@@ -31,7 +77,7 @@ export async function POST(req: NextRequest) {
         disease: mlFeatures.predictedCondition,
         confidence: mlFeatures.confidenceScore,
         severity: mlFeatures.estimatedSeverity,
-        desc: `Computer Vision ML (${mlFeatures.analysisMode || "local"}) measured ${mlFeatures.necrosisSpotRatio}% necrotic lesions, ${mlFeatures.chlorosisYellowIndex ?? 0}% chlorosis, and ${mlFeatures.chlorophyllIndex}% chlorophyll index.`,
+        desc: `Computer Vision ML (pixel_rgb_hsv) measured ${mlFeatures.necrosisSpotRatio}% necrotic lesions, ${mlFeatures.chlorosisYellowIndex ?? 0}% chlorosis, and ${mlFeatures.chlorophyllIndex}% chlorophyll index.`,
         timeWindow: "Act within 24-48 hours",
         organicTreatments: fallbackRecord?.organicRemedies || [
           "Spray 5% Dashaparni Ark or Neem oil (5ml/L)",
@@ -51,7 +97,7 @@ export async function POST(req: NextRequest) {
           necrosisSpotRatio: mlFeatures.necrosisSpotRatio,
           foliageCoveragePercent: mlFeatures.foliageCoveragePercent,
           isLeafLike: mlFeatures.isLeafLike,
-          source: mlFeatures.analysisMode || "local_ml_cv_engine"
+          source: "pixel_rgb_hsv"
         }
       });
     }
@@ -113,28 +159,33 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: any) {
     console.error("Scanning API fallback:", err);
-    const condition = mlFeatures?.predictedCondition || "Foliar Stress";
+    if (!hasPixelMetrics || !mlFeatures) {
+      return NextResponse.json(
+        { error: "Vision diagnosis failed and no decoded pixel metrics were available. Please upload a valid crop leaf photo." },
+        { status: 502 }
+      );
+    }
+
+    const condition = mlFeatures.predictedCondition || "Foliar Stress";
     const ragMatch = ragEngine.query(`${cropHint} ${condition}`);
     const record = ragMatch.bestMatch;
 
     return NextResponse.json({
       crop: cropHint,
       disease: condition,
-      confidence: mlFeatures?.confidenceScore ?? 78,
-      severity: mlFeatures?.estimatedSeverity ?? "Medium",
-      desc: mlFeatures
-        ? `Local pixel analysis measured ${mlFeatures.necrosisSpotRatio ?? 0}% necrotic lesions, ${mlFeatures.chlorosisYellowIndex ?? 0}% chlorosis, and ${mlFeatures.chlorophyllIndex ?? 0}% chlorophyll index.`
-        : "Gemini Vision was unavailable; showing local ICAR agronomy guidance.",
+      confidence: mlFeatures.confidenceScore,
+      severity: mlFeatures.estimatedSeverity,
+      desc: `Local pixel analysis measured ${mlFeatures.necrosisSpotRatio}% necrotic lesions, ${mlFeatures.chlorosisYellowIndex ?? 0}% chlorosis, and ${mlFeatures.chlorophyllIndex}% chlorophyll index.`,
       timeWindow: "Act within 24-48 hours",
       organicTreatments: record?.organicRemedies || ["Spray Trichoderma viride @ 5g/L", "Apply Neem oil 5ml/L"],
       chemicalTreatments: record?.chemicalRemedies || ["Mancozeb 75% WP @ 2.5 g/L"],
       treatments: record?.chemicalRemedies || ["Mancozeb 75% WP @ 2.5 g/L", "Trichoderma viride @ 5g/L"],
       mlMetrics: {
-        chlorophyllIndex: mlFeatures?.chlorophyllIndex,
-        chlorosisYellowIndex: mlFeatures?.chlorosisYellowIndex,
-        necrosisSpotRatio: mlFeatures?.necrosisSpotRatio,
-        foliageCoveragePercent: mlFeatures?.foliageCoveragePercent,
-        isLeafLike: mlFeatures?.isLeafLike,
+        chlorophyllIndex: mlFeatures.chlorophyllIndex,
+        chlorosisYellowIndex: mlFeatures.chlorosisYellowIndex,
+        necrosisSpotRatio: mlFeatures.necrosisSpotRatio,
+        foliageCoveragePercent: mlFeatures.foliageCoveragePercent,
+        isLeafLike: mlFeatures.isLeafLike,
         source: "local_icar_rag_fallback",
       },
     }, { status: 200 });
