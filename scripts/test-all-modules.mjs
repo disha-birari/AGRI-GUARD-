@@ -467,6 +467,25 @@ runTest("Calendar export generates valid RFC-5545 .ics and Google Calendar URL",
 });
 
 // ─────────────────────────────────────────────────────────────
+// 18. IN-BROWSER PDF 1.4 BUILDER TEST
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 18: In-Browser Multi-Page PDF 1.4 Generator");
+
+import { buildPdfBytes } from "../lib/pdf-builder.ts";
+
+runTest("buildPdfBytes produces valid %PDF-1.4 binary with %%EOF trailer", () => {
+  const bytes = buildPdfBytes({
+    title: "AGRI-GUARD TEST REPORT",
+    metadata: { Farmer: "Test Farmer", Crop: "Tomato" },
+    sections: [{ heading: "Summary", lines: ["Late Blight treated with Mancozeb 2.5 g/L."] }],
+  });
+  const text = new TextDecoder().decode(bytes);
+  assert.ok(text.startsWith("%PDF-1.4"));
+  assert.ok(text.includes("AGRI-GUARD TEST REPORT"));
+  assert.ok(text.trimEnd().endsWith("%%EOF"));
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");
