@@ -29,6 +29,7 @@ export default function HistoryAndSeasonReport() {
 
   const [newRecType, setNewRecType] = useState<FarmRecord["type"]>("Fertilizer");
   const [newRecNote, setNewRecNote] = useState("");
+  const [plotFilter, setPlotFilter] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -264,6 +265,16 @@ export default function HistoryAndSeasonReport() {
       {/* Scans Tab */}
       {tab === "scans" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {scans.length > 0 && (
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <input
+                value={plotFilter}
+                onChange={e => setPlotFilter(e.target.value)}
+                placeholder="Filter by plot tag or crop (e.g. Plot A, Tomato)…"
+                style={{ flex: 1, padding: "9px 12px", borderRadius: 9, border: `1px solid ${d.border}`, background: d.card, color: d.text, fontFamily: MRP, fontSize: 13, outline: "none" }}
+              />
+            </div>
+          )}
           {loading && <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted }}>Loading scan history…</p>}
           {!loading && scans.length === 0 && (
             <div style={{ padding: 28, textAlign: "center", borderRadius: 14, background: d.card, border: `1px solid ${d.border}` }}>
@@ -272,7 +283,13 @@ export default function HistoryAndSeasonReport() {
               </p>
             </div>
           )}
-          {scans.map(scan => {
+          {scans
+            .filter(s => {
+              if (!plotFilter.trim()) return true;
+              const q = plotFilter.toLowerCase();
+              return `${s.crop || ""} ${s.disease || ""} ${s.treatment_summary || ""}`.toLowerCase().includes(q);
+            })
+            .map(scan => {
             const [col, bg] = STATUS_STYLE[scan.status] ?? ["#8b7168", "rgba(139,113,104,0.1)"];
             const isExp = expanded === scan.id;
             const imgId = scan.img?.startsWith("http")

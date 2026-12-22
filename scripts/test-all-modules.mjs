@@ -486,6 +486,24 @@ runTest("buildPdfBytes produces valid %PDF-1.4 binary with %%EOF trailer", () =>
 });
 
 // ─────────────────────────────────────────────────────────────
+// 19. DISTRICT GEO RESOLVER & PHI SAFETY TRACKER TEST
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 19: District Geo Resolver & PHI Safety Tracker");
+
+import { resolveUserCoords } from "../lib/geo.ts";
+import { recordChemicalSpray } from "../lib/phi-tracker.ts";
+
+runTest("resolveUserCoords resolves user district/state accurately without Nashik lock-in", () => {
+  const punjab = resolveUserCoords("Amritsar", "Punjab");
+  assert.ok(punjab.lat > 30 && punjab.label.includes("Amritsar"));
+  const tn = resolveUserCoords(undefined, "Tamil Nadu");
+  assert.ok(tn.lat < 13 && tn.label === "Tamil Nadu");
+  const rec = recordChemicalSpray("test-u", "Mancozeb", 7);
+  assert.equal(rec.phiDays, 7);
+  assert.ok(new Date(rec.safeHarvestAt).getTime() > new Date(rec.sprayedAt).getTime());
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");
