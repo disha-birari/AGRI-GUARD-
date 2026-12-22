@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Leaf, ArrowRight, Check, Sprout, Microscope, CheckCircle2 } from "lucide-react";
+import { Leaf, ArrowRight, Check, Sprout, Microscope, ShoppingBag, CheckCircle2 } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { supabase } from "@/lib/supabase";
 import { db } from "@/lib/db";
@@ -18,8 +18,8 @@ export default function Signup() {
   const { isDark, d } = useTheme();
 
   const [step, setStep] = useState(1);
-  const [role, setRole] = useState<"farmer" | "expert">("farmer");
-  const [form, setForm] = useState({ name: "", email: "", phone: "", password: "", state: "Maharashtra", district: "Nashik", village: "", farmSize: "", crops: [] as string[] });
+  const [role, setRole] = useState<"farmer" | "buyer" | "expert">("farmer");
+  const [form, setForm] = useState({ name: "", email: "", phone: "", password: "", state: "Maharashtra", district: "", village: "", farmSize: "", crops: [] as string[] });
   const [loading, setLoading] = useState(false);
 
   const primaryBtn = isDark ? "#34d399" : "#166534";
@@ -96,7 +96,7 @@ export default function Signup() {
             crops: form.crops,
           });
 
-          router.push(role === "expert" ? "/expert/dashboard" : "/app/dashboard");
+          router.push(role === "expert" ? "/expert/dashboard" : role === "buyer" ? "/app/direct" : "/app/dashboard");
         }
       } catch (err: any) {
         toast.error(err.message || "Failed to create account. Verify details.");
@@ -136,7 +136,7 @@ export default function Signup() {
           joined: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }),
         });
         login(newUser);
-        router.push(role === "expert" ? "/expert/dashboard" : "/app/dashboard");
+        router.push(role === "expert" ? "/expert/dashboard" : role === "buyer" ? "/app/direct" : "/app/dashboard");
       }, 450);
     }
   };
@@ -204,7 +204,7 @@ export default function Signup() {
               Step {step} of 3
             </span>
             <span style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted }}>
-              {step === 1 ? "Account Role" : step === 2 ? "Personal Details" : role === "farmer" ? "Farm Profile" : "Expertise"}
+              {step === 1 ? "Account Role" : step === 2 ? "Personal Details" : role === "farmer" ? "Farm Profile" : role === "buyer" ? "Delivery Location" : "Expertise"}
             </span>
           </div>
           <div style={{ display: "flex", gap: 6, marginBottom: 22 }}>
@@ -221,6 +221,7 @@ export default function Signup() {
                 <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 24 }}>
                   {([
                     { r: "farmer" as const, label: "Farmer", desc: "Crop diagnosis, voice advisor, drip ledger, and mandi tools", icon: Sprout },
+                    { r: "buyer" as const, label: "Direct Buyer / Society", desc: "Pre-order fresh farm harvest batches directly from growers", icon: ShoppingBag },
                     { r: "expert" as const, label: "Agronomist / Expert", desc: "Verify AI diagnoses and consult live with farmers", icon: Microscope },
                   ]).map((opt) => {
                     const active = role === opt.r;
@@ -277,9 +278,20 @@ export default function Signup() {
             {step === 3 && (
               <div>
                 <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 21, color: d.text, margin: "0 0 20px" }}>
-                  {role === "farmer" ? "Your farm profile" : "Your agronomy expertise"}
+                  {role === "farmer" ? "Your farm profile" : role === "buyer" ? "Your delivery location" : "Your agronomy expertise"}
                 </h2>
-                {role === "farmer" ? (
+                {role === "buyer" ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 14, marginBottom: 22 }}>
+                    <div>
+                      <label style={{ fontFamily: MRP, fontWeight: 600, fontSize: 12.5, color: d.textSub, display: "block", marginBottom: 6 }}>State</label>
+                      <select value={form.state} onChange={e => set("state", e.target.value)} style={{ width: "100%", padding: "11px 14px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 14, outline: "none", boxSizing: "border-box" }}>
+                        {STATES.map(s => <option key={s}>{s}</option>)}
+                      </select>
+                    </div>
+                    {inp("City / District", "district", "e.g. Pune")}
+                    {inp("Society / Locality (optional)", "village", "e.g. Kothrud")}
+                  </div>
+                ) : role === "farmer" ? (
                   <div style={{ display: "flex", flexDirection: "column", gap: 14, marginBottom: 22 }}>
                     <div>
                       <label style={{ fontFamily: MRP, fontWeight: 600, fontSize: 12.5, color: d.textSub, display: "block", marginBottom: 6 }}>State</label>
