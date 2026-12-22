@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
+import { resolveUserCoords } from "@/lib/geo";
 import { PJS, MRP, shadow } from "@/lib/ds";
 
 export default function CropInsuranceLossPage() {
@@ -23,8 +24,9 @@ export default function CropInsuranceLossPage() {
   const [liveWeatherStamp, setLiveWeatherStamp] = useState<string>("Fetching live satellite precipitation...");
 
   useEffect(() => {
-    const fallbackLat = 19.9975;
-    const fallbackLon = 73.7898;
+    const fallback = resolveUserCoords(user?.district, user?.state);
+    const fallbackLat = fallback.lat;
+    const fallbackLon = fallback.lon;
 
     const loadWeather = async (lat: number, lon: number) => {
       try {

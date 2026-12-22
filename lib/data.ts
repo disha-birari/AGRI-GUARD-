@@ -117,7 +117,7 @@ export const DEMO_USERS: Record<string, User> = {
   },
   buyer: {
     id: "b1", name: "Demo Buyer", email: "buyer@agriguard.in",
-    role: "farmer", avatar: "DB", language: "en",
+    role: "buyer", avatar: "DB", language: "en",
     state: "Maharashtra", district: "Nashik",
   },
 };

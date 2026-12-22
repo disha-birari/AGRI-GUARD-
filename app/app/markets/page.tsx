@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { TrendingUp, TrendingDown, MapPin, IndianRupee, BarChart3, Navigation, Flame, Eye, Truck, ArrowUpRight, RefreshCw, Bell, BellRing, ShieldAlert, Sparkles, CheckCircle2 } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
+import { resolveUserCoords } from "@/lib/geo";
 import { toast } from "sonner";
 import { PJS, MRP, shadow } from "@/lib/ds";
 
@@ -23,7 +24,10 @@ export default function MandiPro() {
   const [netAdvantage, setNetAdvantage] = useState(0);
   const [lastUpdated, setLastUpdated] = useState<string>("");
 
-  const [userCoords, setUserCoords] = useState<{ lat: number; lon: number }>({ lat: 19.9975, lon: 73.7898 });
+  const [userCoords, setUserCoords] = useState<{ lat: number; lon: number }>(() => {
+    const p = resolveUserCoords(user?.district, user?.state);
+    return { lat: p.lat, lon: p.lon };
+  });
 
   // Ticker rates & alerts state derived from live /api/markets
   const [tickerRates, setTickerRates] = useState<any[]>([]);
