@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback, type DragEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Upload, Camera, CheckCircle, AlertTriangle, RefreshCw, Save, UserCheck, Sprout, FlaskConical, Clock, CloudRain, IndianRupee, Radar } from "lucide-react";
+import { Upload, Camera, CheckCircle, AlertTriangle, RefreshCw, Save, UserCheck, Sprout, FlaskConical, Clock, CloudRain, IndianRupee, Radar, CalendarPlus } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
@@ -10,6 +10,7 @@ import { PJS, MRP, shadow } from "@/lib/ds";
 import { DISEASE_KNOWLEDGE } from "@/lib/data";
 import { foliarMLClassifier, type FoliarMLFeatures } from "@/lib/ml-classifier";
 import { computeSha256Hex, computeImageDHash, findDuplicateImage, recordImageHash } from "@/lib/image-hash";
+import { downloadIcsEvent, buildGoogleCalendarUrl } from "@/lib/calendar-export";
 import Image from "next/image";
 
 interface ScanResult {
@@ -648,6 +649,37 @@ export default function DigitalDoctorScanner() {
                     {reporting ? "Broadcasting Outbreak..." : reported ? "🚨 Outbreak Reported to Community Radar" : "🚨 Report Outbreak to Community Radar"}
                   </button>
                 )}
+
+                {result.disease !== "Healthy" && (() => {
+                  const nextWeek = new Date();
+                  nextWeek.setDate(nextWeek.getDate() + 7);
+                  nextWeek.setHours(7, 0, 0, 0);
+                  const calEvent = {
+                    title: `AgriGuard: ${result.crop} Follow-up Spray (${result.disease})`,
+                    description: `Re-inspect ${result.crop} leaves and repeat treatment if needed: ${result.treatments?.[0] || ""}`,
+                    location: user?.district || undefined,
+                    startDate: nextWeek,
+                  };
+                  return (
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        onClick={() => downloadIcsEvent(calEvent, `agriguard-${result.crop.toLowerCase()}-spray.ics`)}
+                        style={{ flex: 1, padding: "9px 12px", borderRadius: 9, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+                      >
+                        <CalendarPlus size={14} /> 7-Day Spray Reminder (.ics)
+                      </button>
+                      <a
+                        href={buildGoogleCalendarUrl(calEvent)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ padding: "9px 14px", borderRadius: 9, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.primary, fontFamily: PJS, fontWeight: 700, fontSize: 12, textDecoration: "none", display: "flex", alignItems: "center", justifyContent: "center" }}
+                      >
+                        Google Calendar
+                      </a>
+                    </div>
+                  );
+                })()}
 
                 <div style={{ display: "flex", gap: 10 }}>
                   <button 

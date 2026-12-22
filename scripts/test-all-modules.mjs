@@ -438,6 +438,35 @@ runTest("SemanticAICache serves exact & paraphrased queries in same language", (
 });
 
 // ─────────────────────────────────────────────────────────────
+// 17. CALENDAR EXPORT (.ics) & AGRI-REACT AGENT TEST
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 17: Calendar Export (.ics) & Agri-ReAct Agent");
+
+import { buildIcsContent, buildGoogleCalendarUrl } from "../lib/calendar-export.ts";
+
+runTest("Calendar export generates valid RFC-5545 .ics and Google Calendar URL", () => {
+  const start = new Date("2026-12-25T07:00:00Z");
+  const ics = buildIcsContent({
+    title: "AgriGuard: Tomato Spray",
+    description: "Apply Mancozeb 2.5 g/L",
+    location: "Nashik",
+    startDate: start,
+    durationMinutes: 45,
+  });
+  assert.ok(ics.includes("BEGIN:VCALENDAR"));
+  assert.ok(ics.includes("SUMMARY:AgriGuard: Tomato Spray"));
+  assert.ok(ics.includes("END:VCALENDAR"));
+
+  const gcal = buildGoogleCalendarUrl({
+    title: "AgriGuard: Tomato Spray",
+    description: "Apply Mancozeb 2.5 g/L",
+    startDate: start,
+  });
+  assert.ok(gcal.startsWith("https://calendar.google.com/calendar/render?"));
+  assert.ok(gcal.includes("action=TEMPLATE"));
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");

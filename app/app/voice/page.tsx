@@ -2,12 +2,14 @@
 
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Mic, MicOff, Send, Volume2, User, Bot, Sparkles, Globe, VolumeX, ArrowRight } from "lucide-react";
+import { Mic, MicOff, Send, Volume2, User, Bot, Sparkles, Globe, VolumeX, ArrowRight, CalendarPlus } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
 import { UI_LANG_TO_VOICE } from "@/lib/i18n";
 import { StructuredAIResponse } from "@/components/StructuredAIResponse";
+import { downloadIcsEvent, buildGoogleCalendarUrl } from "@/lib/calendar-export";
+import type { ReActToolResult, SuggestedCalendarReminder } from "@/lib/agri-react-agent";
 
 interface Msg { 
   role: "user" | "bot"; 
@@ -24,6 +26,8 @@ interface Msg {
     chemicals?: string[];
     urgency?: string;
   };
+  toolResults?: ReActToolResult[];
+  calendarReminder?: SuggestedCalendarReminder;
 }
 
 const INDIAN_LANGUAGES = [
@@ -151,6 +155,7 @@ export default function AgriVoicePage() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -226,6 +231,8 @@ export default function AgriVoicePage() {
       let suggestedRoute: string | undefined;
       let actionLabel: string | undefined;
       let entities: Msg["entities"];
+      let toolResults: ReActToolResult[] | undefined;
+      let calendarReminder: SuggestedCalendarReminder | undefined;
 
       if (res.ok) {
         const json = await res.json();
@@ -236,11 +243,13 @@ export default function AgriVoicePage() {
         suggestedRoute = json.suggestedRoute;
         actionLabel = json.actionLabel;
         entities = json.entities;
+        toolResults = json.toolResults;
+        calendarReminder = json.calendarReminder;
       } else {
         throw new Error("Voice API response error");
       }
 
-      const botMsg: Msg = { role: "bot", text: replyText, time: now(), source, tokensSaved, intent, suggestedRoute, actionLabel, entities };
+      const botMsg: Msg = { role: "bot", text: replyText, time: now(), source, tokensSaved, intent, suggestedRoute, actionLabel, entities, toolResults, calendarReminder };
       const nextIndex = msgs.length + 1;
       setMsgs(prev => [...prev, botMsg]);
       setSpeakingIndex(nextIndex);
@@ -270,7 +279,45 @@ export default function AgriVoicePage() {
     }
   };
 
-  // Speech Recognition (Microphone)
+  // MediaRecorder + Whisper ASR fallback
+  const startWhisperRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = e => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        setRecording(false);
+        const blob = new Blob(chunks, { type: "audio/webm" });
+        if (blob.size < 500) return;
+        const form = new FormData();
+        form.append("audio", blob, "voice.webm");
+        form.append("language", selectedLang);
+        try {
+          const res = await fetch("/api/transcribe", { method: "POST", body: form });
+          const json = await res.json();
+          if (res.ok && json.text) {
+            sendQuery(json.text);
+          } else {
+            setMicError(json.error || "Voice transcription unavailable. Please type your query below.");
+          }
+        } catch {
+          setMicError("Could not transcribe recording. Please type your query below.");
+        }
+      };
+      recorder.start();
+      setRecording(true);
+      setMicError("");
+    } catch {
+      setMicError("Microphone access was blocked or unavailable.");
+    }
+  };
+
+  // Speech Recognition (Microphone) with Whisper ASR fallback
   const startRecording = () => {
     if (typeof window === "undefined") return;
     setMicError("");
@@ -282,7 +329,11 @@ export default function AgriVoicePage() {
 
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      setMicError("Voice microphone input requires Chrome, Edge, or Safari. You can still type or tap a quick question below.");
+      if (typeof navigator !== "undefined" && navigator.mediaDevices) {
+        startWhisperRecording();
+      } else {
+        setMicError("Voice microphone input requires Chrome, Edge, Safari, or MediaRecorder support. You can type below.");
+      }
       return;
     }
 
@@ -333,8 +384,11 @@ export default function AgriVoicePage() {
   const stopRecording = () => {
     if (recognitionRef.current) {
       recognitionRef.current.stop();
-      setRecording(false);
     }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      mediaRecorderRef.current.stop();
+    }
+    setRecording(false);
   };
 
   const quickQuestions = REGIONAL_QUICK_QUESTIONS[selectedLang] || REGIONAL_QUICK_QUESTIONS.Marathi;
@@ -479,6 +533,43 @@ export default function AgriVoicePage() {
                     )}
                   </div>
                 )}
+
+                {!isUser && m.toolResults && m.toolResults.length > 0 && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6, margin: "6px 0 8px" }}>
+                    {m.toolResults.map((tr, ti) => (
+                      <div key={ti} style={{ padding: "8px 10px", borderRadius: 8, background: d.card, border: `1px solid ${d.border}`, fontSize: 12 }}>
+                        <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 11.5, color: d.text, margin: "0 0 2px" }}>{tr.title}</p>
+                        <p style={{ fontFamily: MRP, fontSize: 11.5, color: d.textSub, margin: 0 }}>{tr.summary}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {!isUser && m.calendarReminder && (() => {
+                  const start = new Date();
+                  start.setDate(start.getDate() + m.calendarReminder!.daysFromNow);
+                  start.setHours(m.calendarReminder!.hourOfDay, 0, 0, 0);
+                  const ev = { title: m.calendarReminder!.title, description: m.calendarReminder!.description, startDate: start };
+                  return (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
+                      <button
+                        type="button"
+                        onClick={() => downloadIcsEvent(ev, "agriguard-reminder.ics")}
+                        style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 10px", borderRadius: 7, border: `1px solid ${d.border}`, background: d.card, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 11, cursor: "pointer" }}
+                      >
+                        <CalendarPlus size={12} /> Download .ics Reminder
+                      </button>
+                      <a
+                        href={buildGoogleCalendarUrl(ev)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 10px", borderRadius: 7, border: `1px solid ${d.border}`, background: d.card, color: d.primary, fontFamily: PJS, fontWeight: 700, fontSize: 11, textDecoration: "none" }}
+                      >
+                        Google Calendar
+                      </a>
+                    </div>
+                  );
+                })()}
 
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 6 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>

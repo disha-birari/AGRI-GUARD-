@@ -3,6 +3,7 @@ import { ragEngine } from "@/lib/rag-engine";
 import { nlpEngine } from "@/lib/nlp-engine";
 import { generateGeminiContent } from "@/lib/gemini";
 import { voiceSemanticCache } from "@/lib/ai-cache";
+import { runAgriReActTools } from "@/lib/agri-react-agent";
 
 export async function POST(req: NextRequest) {
   let language = "Marathi";
@@ -23,6 +24,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Query is required" }, { status: 400 });
     }
 
+    const lat = typeof body.lat === "number" ? body.lat : undefined;
+    const lon = typeof body.lon === "number" ? body.lon : undefined;
+
     // STEP 1: Local Multilingual NLP Intent & Entity Extraction
     const nlpAnalysis = nlpEngine.classifyIntent(query);
     nlpMeta = {
@@ -31,6 +35,9 @@ export async function POST(req: NextRequest) {
       suggestedRoute: nlpAnalysis.suggestedRoute,
       actionLabel: nlpAnalysis.actionLabel,
     };
+
+    // STEP 1.25: Agri-ReAct Live Tool Execution
+    const reactOut = await runAgriReActTools(nlpAnalysis, { lat, lon, locationLabel: location });
 
     // STEP 1.5: RAG-lite Semantic Query Cache (<50ms repeat answers)
     const cached = voiceSemanticCache.get(query, language);
@@ -54,6 +61,8 @@ export async function POST(req: NextRequest) {
         source: "local_icar_rag",
         confidence: ragResult.confidence,
         ...nlpMeta,
+        toolResults: reactOut.toolResults,
+        calendarReminder: reactOut.calendarReminder,
         tokensSaved: true,
         latencyMs: 12
       });
@@ -77,6 +86,8 @@ export async function POST(req: NextRequest) {
         source: "local_icar_rag_fallback",
         confidence: ragResult.confidence || 0.8,
         ...nlpMeta,
+        toolResults: reactOut.toolResults,
+        calendarReminder: reactOut.calendarReminder,
         tokensSaved: true
       });
     }
@@ -105,8 +116,8 @@ CRITICAL MULTILINGUAL INSTRUCTIONS:
 Farmer Context:
 - Location: ${location}
 - Detected Intent: ${nlpAnalysis.intent}
-${cropContext ? `- Active Crops: ${cropContext}` : ""}
-`;
+${reactOut.contextNote ? `- Live Tool Telemetry: ${reactOut.contextNote}` : ""}
+${cropContext ? `- Active Crops: ${cropContext}` : ""}`;
 
     const replyText =
       (await generateGeminiContent(
@@ -127,6 +138,8 @@ ${cropContext ? `- Active Crops: ${cropContext}` : ""}
       source: "gemini_augmented_rag",
       confidence: 0.95,
       ...nlpMeta,
+      toolResults: reactOut.toolResults,
+      calendarReminder: reactOut.calendarReminder,
       isOffline: false
     };
     voiceSemanticCache.set(query, language, finalPayload);
