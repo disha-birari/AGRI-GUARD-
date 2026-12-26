@@ -4,6 +4,11 @@ import { nlpEngine } from "@/lib/nlp-engine";
 import { generateGeminiContent } from "@/lib/gemini";
 import { voiceSemanticCache } from "@/lib/ai-cache";
 import { runAgriReActTools } from "@/lib/agri-react-agent";
+import {
+  buildClarificationResponse,
+  containsChemicalPesticide,
+  validatePesticideRecommendationGate,
+} from "@/lib/agronomy-safety";
 
 export async function POST(req: NextRequest) {
   let language = "Marathi";
@@ -53,13 +58,43 @@ export async function POST(req: NextRequest) {
     // STEP 2: Local ICAR Agronomic RAG Vector & Semantic Search
     const ragResult = ragEngine.query(query, language);
 
-    // If high confidence ICAR match found, return instant verified response (ZERO API COST)
-    if (ragResult.isLocalRag && ragResult.confidence >= 0.65) {
+    // If high confidence ICAR match found, verify safety gate before returning chemical advice
+    if (ragResult.isLocalRag && ragResult.confidence >= 0.65 && ragResult.bestMatch) {
+      const hasChemicalAdvice = containsChemicalPesticide(ragResult.response);
+      const safetyGate = validatePesticideRecommendationGate({
+        crop: ragResult.bestMatch.crop,
+        diagnosis: ragResult.bestMatch.diseaseOrIssue,
+        location: body.location || "",
+        hasProductLabelOrConcentration: ragResult.bestMatch.chemicalRemedies.length > 0,
+        hasSafetyInfo: Boolean(ragResult.bestMatch.sprayWindowNotes),
+        confidence: ragResult.confidence,
+      });
+
+      if (hasChemicalAdvice && !safetyGate.allowed) {
+        return NextResponse.json({
+          response: buildClarificationResponse(query, language, safetyGate.missingFields),
+          language,
+          source: "safety_gate_clarification",
+          confidence: ragResult.confidence,
+          safetyGate,
+          requiresClarification: true,
+          escalateToExpert: true,
+          ...nlpMeta,
+          suggestedRoute: "/app/consultation",
+          actionLabel: "Consult Agronomist Expert",
+          toolResults: reactOut.toolResults,
+          calendarReminder: reactOut.calendarReminder,
+          tokensSaved: true,
+          latencyMs: 12,
+        });
+      }
+
       return NextResponse.json({
         response: ragResult.response,
         language,
         source: "local_icar_rag",
         confidence: ragResult.confidence,
+        safetyGate,
         ...nlpMeta,
         toolResults: reactOut.toolResults,
         calendarReminder: reactOut.calendarReminder,
@@ -71,21 +106,27 @@ export async function POST(req: NextRequest) {
     const apiKey = process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
-      // Local fallback with best retrieved RAG chunk or regional defaults
-      const fallbackResponse = ragResult.response || (
-        language === "Marathi"
-          ? `नमस्कार शेतकरी मित्र! तुमच्या प्रश्नानुसार ("${query}"), पिकावर करपा किंवा बुरशी आढळल्यास मॅनकोझेब (२.५ ग्रॅम/लिटर) फवारावे. पाऊस येणार असल्यास फवारणी टाळावी.`
-          : language === "English"
-            ? `Namaste Farmer Friend! For "${query}", inspect foliage and apply Mancozeb 75% WP @ 2.5 g/L or Neem oil (5 ml/L) if fungal spots appear. Avoid spraying if rain is expected within 6 hours.`
-            : `नमस्ते किसान भाई! आपके प्रश्न ("${query}") के अनुसार, फसल पर धब्बे दिखने पर मैंकोजेब (2.5g/L) का छिड़काव करें। बारिश से पहले दवा न डालें।`
-      );
+      // Safe clarification & expert escalation — NEVER recommend pesticides on unknown queries
+      const safetyGate = validatePesticideRecommendationGate({
+        crop: nlpAnalysis.entities.crops[0] || cropContext || null,
+        diagnosis: ragResult.bestMatch?.diseaseOrIssue || null,
+        location: body.location || "",
+        hasProductLabelOrConcentration: false,
+        hasSafetyInfo: false,
+        confidence: ragResult.confidence,
+      });
 
       return NextResponse.json({
-        response: fallbackResponse,
+        response: buildClarificationResponse(query, language, safetyGate.missingFields),
         language,
-        source: "local_icar_rag_fallback",
-        confidence: ragResult.confidence || 0.8,
+        source: "safety_gate_clarification",
+        confidence: ragResult.confidence || 0,
+        safetyGate,
+        requiresClarification: true,
+        escalateToExpert: true,
         ...nlpMeta,
+        suggestedRoute: "/app/consultation",
+        actionLabel: "Consult Agronomist Expert",
         toolResults: reactOut.toolResults,
         calendarReminder: reactOut.calendarReminder,
         tokensSaved: true
@@ -109,9 +150,12 @@ CRITICAL MULTILINGUAL INSTRUCTIONS:
    - Marathi (मराठी): Use pure, authentic Maharashtrian agricultural vocabulary ('करपा', 'मावा', 'तुडतुडे', 'तांबेरा', 'भुरी', 'फवारणी', 'खत नियोजन').
    - Hindi (हिंदी): Use respectful, clear agricultural Hindi ('झुलसा', 'कीट नियंत्रण', 'छिड़काव', 'मंडी भाव').
    - Tamil / Telugu / Kannada / Gujarati / Bengali / Punjabi / English: Respond fluently in the requested script.
-3. RESPONSE STRUCTURE:
-   - Keep it concise (2 to 4 punchy, clear sentences) with exact dosages (e.g. 2.5 g/L).
-   - Include a 6-hour rain spray safety warning.
+3. SAFETY RULE (STRICT):
+   - NEVER recommend a chemical pesticide or dosage unless crop, diagnosis, location, product label/concentration, and safety/PHI instructions are clearly verified in the context.
+   - If the query is ambiguous, unrelated, or missing crop/symptom details, ask clarifying questions and recommend consulting an agronomist expert (/app/consultation).
+4. RESPONSE STRUCTURE:
+   - Keep it concise (2 to 4 clear sentences).
+   - Include a 6-hour rain spray safety warning only when discussing spraying.
 
 Farmer Context:
 - Location: ${location}
@@ -130,13 +174,30 @@ ${cropContext ? `- Active Crops: ${cropContext}` : ""}`;
           temperature: 0.2,
           maxOutputTokens: 300
         }
-      )) || ragResult.response;
+      )) || buildClarificationResponse(query, language, ["diagnosis", "product_label_and_concentration"]);
+
+    // Post-generation safety check: if LLM emits a chemical pesticide without verified context, downgrade to clarification
+    const llmSafetyGate = validatePesticideRecommendationGate({
+      crop: nlpAnalysis.entities.crops[0] || cropContext || null,
+      diagnosis: ragResult.bestMatch?.diseaseOrIssue || null,
+      location: body.location || "",
+      hasProductLabelOrConcentration: Boolean(ragResult.bestMatch?.chemicalRemedies?.length),
+      hasSafetyInfo: Boolean(ragResult.bestMatch?.sprayWindowNotes),
+      confidence: ragResult.confidence,
+    });
+    const finalText =
+      containsChemicalPesticide(replyText) && !llmSafetyGate.allowed
+        ? buildClarificationResponse(query, language, llmSafetyGate.missingFields)
+        : replyText;
 
     const finalPayload = {
-      response: replyText,
+      response: finalText,
       language,
-      source: "gemini_augmented_rag",
-      confidence: 0.95,
+      source: finalText === replyText ? "gemini_augmented_rag" : "safety_gate_clarification",
+      confidence: finalText === replyText ? 0.95 : ragResult.confidence,
+      safetyGate: llmSafetyGate,
+      requiresClarification: finalText !== replyText,
+      escalateToExpert: finalText !== replyText,
       ...nlpMeta,
       toolResults: reactOut.toolResults,
       calendarReminder: reactOut.calendarReminder,
@@ -147,18 +208,15 @@ ${cropContext ? `- Active Crops: ${cropContext}` : ""}`;
     return NextResponse.json(finalPayload);
   } catch (err: any) {
     console.error("Agri-Voice API error:", err);
-    const fallback =
-      language === "Marathi"
-        ? "पानांवर डाग किंवा करपा आढळल्यास मॅनकोझेब (२.५ ग्रॅम/लिटर) फवारावे. पाऊस येण्यापूर्वी औषध फवारणी करू नये."
-        : language === "English"
-          ? "For leaf spots or fungal blight, spray Mancozeb 75% WP @ 2.5 g/L or Neem oil (5 ml/L). Avoid spraying if rain is expected within 6 hours."
-          : "पत्तियों पर धब्बे दिखने पर मैंकोजेब (2.5g/L) का छिड़काव करें। बारिश से पहले दवा न डालें।";
-
     return NextResponse.json({
-      response: fallback,
+      response: buildClarificationResponse("your question", language, ["service_unavailable", "crop", "diagnosis"]),
       language,
-      source: "emergency_fallback",
+      source: "emergency_safety_fallback",
+      requiresClarification: true,
+      escalateToExpert: true,
       ...nlpMeta,
+      suggestedRoute: "/app/consultation",
+      actionLabel: "Consult Agronomist Expert",
       isOffline: true
     }, { status: 200 });
   }

@@ -217,27 +217,51 @@ runTest("Calculates hourly rental cost for 3 hours of tractor rotavator", () => 
 });
 
 // ─────────────────────────────────────────────────────────────
-// 8. MULTILINGUAL AGRI-VOICE KNOWLEDGE BASE TEST
+// 8. MULTILINGUAL AGRI-VOICE SAFETY GATE TEST
 // ─────────────────────────────────────────────────────────────
-console.log("\n▶ MODULE 8: Multilingual Agri-Voice Engine & Fallback Intelligence");
+console.log("\n▶ MODULE 8: Multilingual Agri-Voice Safety Gate & Clarification");
 
-function getRegionalFallbackResponse(query, language) {
-  const fallbacks = {
-    Marathi: `नमस्कार शेतकरी मित्र! तुमच्या प्रश्नानुसार ("${query}"), पिकावर करपा असल्यास मॅनकोझेब (२ ग्रॅम/लिटर) फवारणी करावी.`,
-    Hindi: `नमस्ते किसान भाई! आपके प्रश्न ("${query}") के अनुसार, पतियों पर धब्बे होने पर नीम तेल या मैंकोजेब (2g/L) का छिड़काव करें।`,
-    English: `Namaste Farmer Friend! For query "${query}", spray Mancozeb @ 2g/L.`
-  };
-  return fallbacks[language] || fallbacks.Marathi;
-}
+import {
+  buildClarificationResponse,
+  containsChemicalPesticide,
+  validatePesticideRecommendationGate,
+} from "../lib/agronomy-safety.ts";
 
-runTest("Returns authentic Marathi agricultural advice with dosage & safety", () => {
-  const res = getRegionalFallbackResponse("कांद्यावरील करपा", "Marathi");
-  assert.ok(res.includes("मॅनकोझेब"), "Must contain standard dosage");
+runTest("Unknown Marathi, Hindi, and English queries NEVER recommend Mancozeb or any pesticide", () => {
+  for (const [lang, q] of [
+    ["Marathi", "माझ्या ट्रॅक्टरचा विमा कधी संपतो"],
+    ["Hindi", "आज का तापमान क्या है"],
+    ["English", "what is the best loan scheme"],
+  ]) {
+    const resp = buildClarificationResponse(q, lang);
+    assert.equal(containsChemicalPesticide(resp), false, `${lang} fallback must not recommend pesticides`);
+    assert.ok(resp.includes("/app/consultation"), `${lang} fallback must offer expert escalation`);
+  }
 });
 
-runTest("Returns authentic Hindi agricultural advice for Hindi queries", () => {
-  const res = getRegionalFallbackResponse("टमाटर के धब्बे", "Hindi");
-  assert.ok(res.includes("मैंकोजेब"), "Must contain standard Hindi dosage");
+runTest("Safety gate blocks chemical advice unless crop, diagnosis, location, label, and safety info are verified", () => {
+  const blocked = validatePesticideRecommendationGate({
+    crop: "Tomato",
+    diagnosis: "Late Blight",
+    location: "",
+    hasProductLabelOrConcentration: true,
+    hasSafetyInfo: true,
+    confidence: 0.9,
+  });
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.missingFields.includes("location"));
+  assert.equal(blocked.escalateToExpert, true);
+
+  const allowed = validatePesticideRecommendationGate({
+    crop: "Tomato",
+    diagnosis: "Late Blight",
+    location: "Nashik, Maharashtra",
+    hasProductLabelOrConcentration: true,
+    hasSafetyInfo: true,
+    confidence: 0.9,
+  });
+  assert.equal(allowed.allowed, true);
+  assert.equal(allowed.missingFields.length, 0);
 });
 
 // ─────────────────────────────────────────────────────────────
