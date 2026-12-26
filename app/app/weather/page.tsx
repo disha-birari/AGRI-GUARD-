@@ -65,6 +65,10 @@ interface WeatherData {
     risk: string;
     rainNext6Hrs: boolean;
     rainProbabilityNext6Hrs: number;
+    maxWindNext6Hrs: number;
+    windUnsafe: boolean;
+    tempUnsafe: boolean;
+    unsafeReasons: string[];
   };
   hourly: {
     time: string;
@@ -152,6 +156,12 @@ export default function SmartAdvisorWeather() {
           const maxRainNext6Hrs = next6HoursRainProbs.length > 0 ? Math.max(...next6HoursRainProbs) : (weatherCode >= 51 ? 80 : 10);
           const maxWindNext6Hrs = next6HoursWinds.length > 0 ? Math.max(...next6HoursWinds) : windSpeed;
           const rainNext6Hrs = maxRainNext6Hrs >= 35 || weatherCode >= 51;
+          const windUnsafe = Math.round(maxWindNext6Hrs) >= 15;
+          const tempUnsafe = currentTemp >= 35;
+          const unsafeReasons: string[] = [];
+          if (rainNext6Hrs) unsafeReasons.push(`Rain ${maxRainNext6Hrs}% in next 6h`);
+          if (windUnsafe) unsafeReasons.push(`Wind ${Math.round(maxWindNext6Hrs)} km/h (≥ 15 km/h drift limit)`);
+          if (tempUnsafe) unsafeReasons.push(`Temp ${currentTemp}°C (evaporation / scorch risk)`);
 
           let risk = "Low";
           if (humidity > 80 || maxWindNext6Hrs > 15 || rainNext6Hrs) {
@@ -248,7 +258,11 @@ export default function SmartAdvisorWeather() {
               condition: conditionText, 
               risk,
               rainNext6Hrs,
-              rainProbabilityNext6Hrs: maxRainNext6Hrs
+              rainProbabilityNext6Hrs: maxRainNext6Hrs,
+              maxWindNext6Hrs: Math.round(maxWindNext6Hrs),
+              windUnsafe,
+              tempUnsafe,
+              unsafeReasons,
             },
             hourly: hourlyForecast,
             forecast: forecastList,
@@ -340,8 +354,8 @@ export default function SmartAdvisorWeather() {
       ) : weatherData ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
 
-          {/* THE FLOWCHART DECISION BANNER: RAIN IN 6HRS? */}
-          {weatherData.current.rainNext6Hrs ? (
+          {/* SPRAY SAFETY DECISION BANNER (Rain + Wind + Temperature) */}
+          {weatherData.current.unsafeReasons.length > 0 ? (
             /* DONT SPRAY BANNER */
             <div style={{ 
               padding: "20px 24px", 
@@ -360,12 +374,16 @@ export default function SmartAdvisorWeather() {
                   <Ban size={28} color="#fff" />
                 </div>
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                    <span style={{ fontFamily: MRP, fontWeight: 800, fontSize: 11, color: "#fff", background: "#ba1a1a", padding: "2px 8px", borderRadius: 4, textTransform: "uppercase" }}>Rain in 6hrs: YES</span>
-                    <h2 style={{ fontFamily: PJS, fontWeight: 900, fontSize: 22, color: "#ba1a1a", margin: 0 }}>🚫 DON'T SPRAY TODAY!</h2>
+                  <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 4 }}>
+                    <span style={{ fontFamily: MRP, fontWeight: 800, fontSize: 11, color: "#fff", background: "#ba1a1a", padding: "2px 8px", borderRadius: 4, textTransform: "uppercase" }}>
+                      {weatherData.current.unsafeReasons.join(" · ")}
+                    </span>
+                    <h2 style={{ fontFamily: PJS, fontWeight: 900, fontSize: 22, color: "#ba1a1a", margin: 0 }}>DON&apos;T SPRAY NOW</h2>
                   </div>
                   <p style={{ fontFamily: MRP, fontSize: 14, color: d.textSub, margin: 0, maxWidth: 580, lineHeight: 1.5 }}>
-                    <strong>{weatherData.current.rainProbabilityNext6Hrs}% rain probability</strong> expected within 6 hours. Spraying now will wash away expensive fungicides and cause pesticide runoff into soil.
+                    {weatherData.current.rainNext6Hrs ? `High rain risk (${weatherData.current.rainProbabilityNext6Hrs}%) in the next 6 hours can wash away sprays. ` : ""}
+                    {weatherData.current.windUnsafe ? `Forecast wind up to ${weatherData.current.maxWindNext6Hrs} km/h increases spray drift and off-target loss. ` : ""}
+                    {weatherData.current.tempUnsafe ? `High temperature (${weatherData.current.temp}°C) increases rapid evaporation and leaf scorch risk.` : ""}
                   </p>
                 </div>
               </div>
@@ -395,12 +413,12 @@ export default function SmartAdvisorWeather() {
                   <ShieldCheck size={30} color="#fff" />
                 </div>
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                    <span style={{ fontFamily: MRP, fontWeight: 800, fontSize: 11, color: "#fff", background: "#456348", padding: "2px 8px", borderRadius: 4, textTransform: "uppercase" }}>Rain in 6hrs: NO</span>
-                    <h2 style={{ fontFamily: PJS, fontWeight: 900, fontSize: 22, color: "#456348", margin: 0 }}>✅ SPRAY NOW — SAFE WINDOW</h2>
+                  <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 4 }}>
+                    <span style={{ fontFamily: MRP, fontWeight: 800, fontSize: 11, color: "#fff", background: "#456348", padding: "2px 8px", borderRadius: 4, textTransform: "uppercase" }}>Rain: {weatherData.current.rainProbabilityNext6Hrs}% · Wind: {weatherData.current.maxWindNext6Hrs} km/h</span>
+                    <h2 style={{ fontFamily: PJS, fontWeight: 900, fontSize: 22, color: "#456348", margin: 0 }}>SPRAY WINDOW LOOKS CLEAR</h2>
                   </div>
                   <p style={{ fontFamily: MRP, fontSize: 14, color: d.textSub, margin: 0, maxWidth: 580, lineHeight: 1.5 }}>
-                    Zero precipitation in the next 6 hours ({weatherData.current.rainProbabilityNext6Hrs}% rain chance). Wind is calm at <strong>{weatherData.current.wind} km/h</strong>. Optimal absorption window.
+                    Next 6h max rain chance is <strong>{weatherData.current.rainProbabilityNext6Hrs}%</strong> and forecast wind peaks at <strong>{weatherData.current.maxWindNext6Hrs} km/h</strong> (below the 15 km/h drift limit). Confirm label instructions before spraying.
                   </p>
                 </div>
               </div>
