@@ -9,7 +9,7 @@ import {
 import { useAuth, useTheme } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
 import { downloadPdfDocument } from "@/lib/pdf-builder";
-import type { BuyerType, TradeEnquiry, TradeContract, TradeSettlement } from "@/lib/trade-engine";
+import { BUYER_PROFILES, type BuyerType, type TradeEnquiry, type TradeContract, type TradeSettlement } from "@/lib/trade-engine";
 import { toast } from "sonner";
 
 type BuyerTab = "marketplace" | "rfqs" | "contracts" | "settlements";
@@ -42,6 +42,13 @@ function BuyerDashboardInner() {
 
   // Counter-offer inputs keyed by enquiryId
   const [counterPrices, setCounterPrices] = useState<Record<string, number>>({});
+  const [counterNotes, setCounterNotes] = useState<Record<string, string>>({});
+
+  const activeBuyerMeta = BUYER_PROFILES.find(p => p.type === buyerType) || BUYER_PROFILES[0];
+
+  useEffect(() => {
+    if (user?.buyerType) setBuyerType(user.buyerType);
+  }, [user?.buyerType]);
 
   const primaryBtn = isDark ? "#34d399" : "#166534";
   const primaryText = isDark ? "#052e16" : "#ffffff";
@@ -118,6 +125,7 @@ function BuyerDashboardInner() {
 
   const handleCounterOffer = async (enq: TradeEnquiry) => {
     const price = counterPrices[enq.id] ?? enq.quotedPricePerKg ?? enq.targetPricePerKg;
+    const message = counterNotes[enq.id]?.trim() || undefined;
     const res = await fetch("/api/trade", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -128,11 +136,36 @@ function BuyerDashboardInner() {
         actorName: user?.name || "Buyer",
         pricePerKg: price,
         quantityKg: enq.quantityKg,
+        message,
       }),
     });
     if (res.ok) {
       toast.success(`Counter-offer ₹${price}/kg submitted.`);
+      setCounterNotes(p => ({ ...p, [enq.id]: "" }));
       loadAll();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      toast.error(err.error || "Failed to submit counter-offer.");
+    }
+  };
+
+  const handleRejectEnquiry = async (enquiryId: string) => {
+    const res = await fetch("/api/trade", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "reject_enquiry",
+        enquiryId,
+        actor: "buyer",
+        actorName: user?.name || "Buyer",
+        reason: "Buyer declined quotation.",
+      }),
+    });
+    if (res.ok) {
+      toast.success("Enquiry declined.");
+      loadAll();
+    } else {
+      toast.error("Failed to decline enquiry.");
     }
   };
 
@@ -146,6 +179,9 @@ function BuyerDashboardInner() {
       toast.success("Trade contract signed!");
       await loadAll();
       router.replace("/buyer/dashboard?tab=contracts");
+    } else {
+      const err = await res.json().catch(() => ({}));
+      toast.error(err.error || "Failed to sign contract.");
     }
   };
 
@@ -158,6 +194,9 @@ function BuyerDashboardInner() {
     if (res.ok) {
       toast.success("Delivery confirmed. Ready for settlement release.");
       loadAll();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      toast.error(err.error || "Failed to confirm delivery.");
     }
   };
 
@@ -171,6 +210,9 @@ function BuyerDashboardInner() {
       toast.success("Escrow settlement released to seller.");
       await loadAll();
       router.replace("/buyer/dashboard?tab=settlements");
+    } else {
+      const err = await res.json().catch(() => ({}));
+      toast.error(err.error || "Failed to release settlement.");
     }
   };
 
@@ -209,6 +251,17 @@ function BuyerDashboardInner() {
           >
             <Plus size={15} /> New Crop Enquiry (RFQ)
           </button>
+        </div>
+      </div>
+
+      {/* Active Buyer Channel Context */}
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 10, background: d.bgAlt, border: `1px solid ${d.border}`, marginBottom: 18 }}>
+        <p style={{ fontFamily: MRP, fontSize: 12.5, color: d.textSub, margin: 0 }}>
+          <strong style={{ color: d.text }}>{activeBuyerMeta.type} Channel:</strong> {activeBuyerMeta.workflowSummary}
+        </p>
+        <div style={{ display: "flex", gap: 12, fontSize: 11.5, fontFamily: MRP, color: d.textMuted }}>
+          <span>Typical Lot: <strong style={{ color: d.text }}>{activeBuyerMeta.typicalVolume}</strong></span>
+          <span>Terms: <strong style={{ color: primaryBtn }}>{activeBuyerMeta.defaultTerms}</strong></span>
         </div>
       </div>
 
@@ -342,26 +395,40 @@ function BuyerDashboardInner() {
                   ))}
                 </div>
 
-                {enq.status !== "Contract Signed" && (
+                {enq.status !== "Contract Signed" && enq.status !== "Rejected" && (
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                     <input
                       type="number"
                       min={1}
                       value={counterPrices[enq.id] ?? enq.quotedPricePerKg ?? enq.targetPricePerKg}
                       onChange={e => setCounterPrices(p => ({ ...p, [enq.id]: Number(e.target.value) }))}
-                      style={{ width: 120, padding: "8px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }}
+                      placeholder="₹/kg"
+                      style={{ width: 105, padding: "8px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }}
+                    />
+                    <input
+                      type="text"
+                      value={counterNotes[enq.id] ?? ""}
+                      onChange={e => setCounterNotes(p => ({ ...p, [enq.id]: e.target.value }))}
+                      placeholder="Optional note (e.g. packaging / pickup date)"
+                      style={{ flex: 1, minWidth: 180, padding: "8px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 12.5 }}
                     />
                     <button
                       onClick={() => handleCounterOffer(enq)}
                       style={{ padding: "8px 14px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}
                     >
-                      Send Counter-Offer
+                      Counter-Offer
+                    </button>
+                    <button
+                      onClick={() => handleRejectEnquiry(enq.id)}
+                      style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid rgba(185,28,28,0.28)", background: "rgba(185,28,28,0.06)", color: "#b91c1c", fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}
+                    >
+                      Reject
                     </button>
                     <button
                       onClick={() => handleAcceptAndSign(enq.id)}
-                      style={{ marginLeft: "auto", padding: "8px 16px", borderRadius: 8, border: "none", background: primaryBtn, color: primaryText, fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+                      style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: primaryBtn, color: primaryText, fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
                     >
-                      <Handshake size={14} /> Accept & Sign Contract
+                      <Handshake size={14} /> Accept & Sign
                     </button>
                   </div>
                 )}
@@ -401,6 +468,18 @@ function BuyerDashboardInner() {
                       ₹{c.totalValueINR.toLocaleString("en-IN")}
                     </p>
                   </div>
+                </div>
+                {/* Order Status Progress */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6, marginBottom: 14 }}>
+                  {(["Contract Signed", "Dispatched", "Delivered", "Settled"] as const).map((step, sIdx) => {
+                    const orderIdx = ["Contract Signed", "Dispatched", "Delivered", "Settled"].indexOf(c.orderStatus);
+                    const reached = sIdx <= orderIdx;
+                    return (
+                      <div key={step} style={{ padding: "5px 8px", borderRadius: 6, background: reached ? (isDark ? "rgba(52,211,153,0.14)" : "#dcfce7") : d.bgAlt, border: `1px solid ${reached ? primaryBtn : d.border}`, textAlign: "center" }}>
+                        <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 10.5, color: reached ? primaryBtn : d.textMuted }}>{step}</span>
+                      </div>
+                    );
+                  })}
                 </div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button

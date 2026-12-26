@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import {
   Leaf, Camera, Mic, TrendingUp, Droplets, FileScan, ShieldCheck,
-  ArrowRight, Menu, X, Sun, Moon, CheckCircle2, MapPin, Sprout, Users, BarChart3, ShoppingBag
+  ArrowRight, Menu, X, Sun, Moon, CheckCircle2, MapPin, Sprout, Users, BarChart3, ShoppingBag,
+  Building2, Handshake, FileText, Truck, IndianRupee
 } from "lucide-react";
 import { useTheme } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
+import { BUYER_PROFILES, TRADE_STAGES } from "@/lib/trade-engine";
 
 const CAPABILITIES = [
   {
@@ -108,6 +110,7 @@ export default function Landing() {
             {[
               { label: "Capabilities", href: "#capabilities" },
               { label: "Workflow", href: "#workflow" },
+              { label: "Marketplace", href: "#marketplace" },
               { label: "Portals", href: "#portals" },
             ].map((item) => (
               <a
@@ -169,6 +172,7 @@ export default function Landing() {
             <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 16 }}>
               <a href="#capabilities" onClick={() => setMenuOpen(false)} style={{ color: d.textSub, textDecoration: "none", fontWeight: 600, fontSize: 14 }}>Capabilities</a>
               <a href="#workflow" onClick={() => setMenuOpen(false)} style={{ color: d.textSub, textDecoration: "none", fontWeight: 600, fontSize: 14 }}>Workflow</a>
+              <a href="#marketplace" onClick={() => setMenuOpen(false)} style={{ color: d.textSub, textDecoration: "none", fontWeight: 600, fontSize: 14 }}>Marketplace</a>
               <a href="#portals" onClick={() => setMenuOpen(false)} style={{ color: d.textSub, textDecoration: "none", fontWeight: 600, fontSize: 14 }}>Portals</a>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -389,6 +393,79 @@ export default function Landing() {
                 </h3>
                 <p style={{ fontFamily: MRP, fontSize: 13.5, color: d.textSub, lineHeight: 1.6, margin: 0 }}>
                   {step.desc}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Commercial Marketplace & Trading System */}
+      <section id="marketplace" style={{ maxWidth: 1240, margin: "0 auto", padding: "80px 24px 0" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 16, marginBottom: 32 }}>
+          <div>
+            <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11.5, color: primaryBtn, letterSpacing: "0.08em", textTransform: "uppercase", margin: "0 0 8px" }}>
+              B2B & Direct Trading System
+            </p>
+            <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: "clamp(24px, 3vw, 34px)", letterSpacing: "-0.025em", color: d.text, margin: 0 }}>
+              Complete role-based harvest marketplace.
+            </h2>
+          </div>
+          <button
+            onClick={() => router.push("/login")}
+            style={{
+              display: "inline-flex", alignItems: "center", gap: 7,
+              padding: "10px 18px", borderRadius: 8, border: "none",
+              background: primaryBtn, color: primaryText,
+              fontFamily: PJS, fontWeight: 700, fontSize: 13.5, cursor: "pointer",
+            }}
+          >
+            Launch Trade Desk <ArrowRight size={14} />
+          </button>
+        </div>
+
+        {/* 6-Stage End-to-End Trade Lifecycle */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: 10, marginBottom: 28 }}>
+          {TRADE_STAGES.map((stage, idx) => {
+            const StageIcon = [FileText, IndianRupee, Handshake, ShieldCheck, Truck, CheckCircle2][idx] || FileText;
+            return (
+              <div key={stage.key} style={{ padding: 16, borderRadius: 12, border: `1px solid ${d.border}`, background: d.card, boxShadow: shadow(isDark, 1) }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+                  <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 11, color: primaryBtn, letterSpacing: "0.05em" }}>
+                    0{idx + 1}
+                  </span>
+                  <StageIcon size={15} color={primaryBtn} />
+                </div>
+                <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 14, color: d.text, margin: "0 0 4px" }}>{stage.label}</p>
+                <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, lineHeight: 1.5, margin: 0 }}>{stage.desc}</p>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Buyer Personas Grid */}
+        <div style={{ marginBottom: 14 }}>
+          <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 14, color: d.text, margin: "0 0 12px" }}>
+            Dedicated buyer workflows built for every commercial channel
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 14 }}>
+            {BUYER_PROFILES.map((bp) => (
+              <div key={bp.type} style={{ padding: 18, borderRadius: 12, border: `1px solid ${d.border}`, background: d.bgAlt, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 10 }}>
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontFamily: PJS, fontWeight: 700, fontSize: 15, color: d.text }}>
+                      <Building2 size={15} color={primaryBtn} /> {bp.type}
+                    </span>
+                    <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: primaryBtn, padding: "2px 8px", borderRadius: 6, background: isDark ? "rgba(52,211,153,0.12)" : "#dcfce7" }}>
+                      {bp.typicalVolume}
+                    </span>
+                  </div>
+                  <p style={{ fontFamily: MRP, fontSize: 12.5, color: d.textSub, lineHeight: 1.55, margin: "0 0 8px" }}>
+                    {bp.workflowSummary}
+                  </p>
+                </div>
+                <p style={{ fontFamily: MRP, fontSize: 11.5, color: d.textMuted, margin: 0 }}>
+                  Default terms: <strong style={{ color: d.text }}>{bp.defaultTerms}</strong>
                 </p>
               </div>
             ))}

@@ -10,7 +10,8 @@ create table if not exists public.profiles (
   id uuid references auth.users on delete cascade primary key,
   name text,
   email text,
-  role text check (role in ('farmer', 'expert', 'admin')) default 'farmer',
+  role text check (role in ('farmer', 'buyer', 'expert', 'admin')) default 'farmer',
+  buyer_type text,
   avatar text,
   language text default 'en',
   phone text,
@@ -342,12 +343,13 @@ create policy "Users can manage their own irrigation logs." on public.irrigation
 create or replace function public.handle_new_user()
 returns trigger as $$
 begin
-  insert into public.profiles (id, name, email, role, avatar, language)
+  insert into public.profiles (id, name, email, role, buyer_type, avatar, language)
   values (
     new.id,
     coalesce(new.raw_user_meta_data->>'name', 'New Farmer'),
     new.email,
     coalesce(new.raw_user_meta_data->>'role', 'farmer'),
+    new.raw_user_meta_data->>'buyer_type',
     coalesce(new.raw_user_meta_data->>'avatar', 'NF'),
     coalesce(new.raw_user_meta_data->>'language', 'en')
   );

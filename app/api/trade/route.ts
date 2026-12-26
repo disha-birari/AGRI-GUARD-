@@ -67,6 +67,40 @@ async function persistRecord(table: string, id: string, payload: unknown) {
   }
 }
 
+async function findEnquiryById(id: string): Promise<TradeEnquiry | null> {
+  const local = enquiriesStore.find(e => e.id === id);
+  if (local) return local;
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.from("trade_enquiries").select("payload").eq("id", id).maybeSingle();
+    if (!error && data?.payload) {
+      const record = data.payload as TradeEnquiry;
+      enquiriesStore.unshift(record);
+      return record;
+    }
+  } catch {
+    // Ignore lookup error
+  }
+  return null;
+}
+
+async function findContractById(id: string): Promise<TradeContract | null> {
+  const local = contractsStore.find(c => c.id === id);
+  if (local) return local;
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.from("trade_contracts").select("payload").eq("id", id).maybeSingle();
+    if (!error && data?.payload) {
+      const record = data.payload as TradeContract;
+      contractsStore.unshift(record);
+      return record;
+    }
+  } catch {
+    // Ignore lookup error
+  }
+  return null;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -112,8 +146,14 @@ export async function POST(req: NextRequest) {
 
     if (action === "send_quotation") {
       const { enquiryId, sellerId, sellerName, quotedPricePerKg, paymentTerms, message } = body;
-      const enquiry = enquiriesStore.find(e => e.id === enquiryId);
+      const enquiry = await findEnquiryById(String(enquiryId || ""));
       if (!enquiry) return NextResponse.json({ error: "Enquiry not found" }, { status: 404 });
+      if (enquiry.status === "Contract Signed" || enquiry.status === "Rejected") {
+        return NextResponse.json({ error: `Cannot quote an enquiry in '${enquiry.status}' status.` }, { status: 409 });
+      }
+      if (!quotedPricePerKg || Number(quotedPricePerKg) <= 0) {
+        return NextResponse.json({ error: "quotedPricePerKg must be greater than 0." }, { status: 400 });
+      }
 
       enquiry.quotedPricePerKg = Number(quotedPricePerKg);
       enquiry.paymentTerms = paymentTerms || "Escrow 100% on Delivery";
@@ -135,10 +175,20 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "counter_offer") {
-      const { enquiryId, actor, actorName, pricePerKg, quantityKg, message } = body;
-      const enquiry = enquiriesStore.find(e => e.id === enquiryId);
+      const { enquiryId, actor, actorName, sellerId, sellerName, pricePerKg, quantityKg, message } = body;
+      const enquiry = await findEnquiryById(String(enquiryId || ""));
       if (!enquiry) return NextResponse.json({ error: "Enquiry not found" }, { status: 404 });
+      if (enquiry.status === "Contract Signed" || enquiry.status === "Rejected") {
+        return NextResponse.json({ error: `Cannot negotiate an enquiry in '${enquiry.status}' status.` }, { status: 409 });
+      }
+      if (!pricePerKg || Number(pricePerKg) <= 0) {
+        return NextResponse.json({ error: "pricePerKg must be greater than 0." }, { status: 400 });
+      }
 
+      if (actor === "seller") {
+        if (sellerId) enquiry.sellerId = sellerId;
+        if (sellerName) enquiry.sellerName = sellerName;
+      }
       enquiry.status = "Negotiating";
       if (quantityKg) enquiry.quantityKg = Number(quantityKg);
       enquiry.quotedPricePerKg = Number(pricePerKg);
@@ -156,10 +206,43 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, enquiry });
     }
 
-    if (action === "accept_and_sign") {
-      const { enquiryId } = body;
-      const enquiry = enquiriesStore.find(e => e.id === enquiryId);
+    if (action === "reject_enquiry") {
+      const { enquiryId, actor, actorName, reason } = body;
+      const enquiry = await findEnquiryById(String(enquiryId || ""));
       if (!enquiry) return NextResponse.json({ error: "Enquiry not found" }, { status: 404 });
+      if (enquiry.status === "Contract Signed") {
+        return NextResponse.json({ error: "Cannot reject an enquiry after contract signing." }, { status: 409 });
+      }
+      enquiry.status = "Rejected";
+      enquiry.updatedAt = nowIso;
+      enquiry.negotiations.push({
+        id: `neg-${Date.now()}`,
+        actor: actor === "seller" ? "seller" : "buyer",
+        actorName: actorName || (actor === "seller" ? enquiry.sellerName : enquiry.buyerName),
+        pricePerKg: enquiry.quotedPricePerKg ?? enquiry.targetPricePerKg,
+        quantityKg: enquiry.quantityKg,
+        message: reason || "Enquiry rejected.",
+        timestamp: nowIso,
+      });
+      await persistRecord("trade_enquiries", enquiry.id, enquiry);
+      return NextResponse.json({ success: true, enquiry });
+    }
+
+    if (action === "accept_and_sign") {
+      const { enquiryId, sellerId, sellerName } = body;
+      const enquiry = await findEnquiryById(String(enquiryId || ""));
+      if (!enquiry) return NextResponse.json({ error: "Enquiry not found" }, { status: 404 });
+      if (enquiry.status === "Contract Signed") {
+        return NextResponse.json({ error: "Contract already signed for this enquiry." }, { status: 409 });
+      }
+      if (enquiry.status === "Rejected") {
+        return NextResponse.json({ error: "Cannot sign a rejected enquiry." }, { status: 409 });
+      }
+
+      if (sellerId && enquiry.sellerId === "any") enquiry.sellerId = sellerId;
+      if (sellerName && (enquiry.sellerName === "Verified Grower" || enquiry.sellerName === "Verified Farmer")) {
+        enquiry.sellerName = sellerName;
+      }
 
       const lastOffer = enquiry.negotiations[enquiry.negotiations.length - 1];
       const agreedPrice = enquiry.quotedPricePerKg ?? lastOffer?.pricePerKg ?? enquiry.targetPricePerKg;
@@ -195,10 +278,13 @@ export async function POST(req: NextRequest) {
 
     if (action === "update_order_status") {
       const { contractId, orderStatus } = body;
-      const contract = contractsStore.find(c => c.id === contractId);
+      const contract = await findContractById(String(contractId || ""));
       if (!contract) return NextResponse.json({ error: "Contract not found" }, { status: 404 });
       if (orderStatus !== "Dispatched" && orderStatus !== "Delivered") {
         return NextResponse.json({ error: "Invalid order status" }, { status: 400 });
+      }
+      if (contract.orderStatus === "Settled") {
+        return NextResponse.json({ error: "Cannot change status of a settled contract." }, { status: 409 });
       }
       contract.orderStatus = orderStatus;
       if (orderStatus === "Dispatched") contract.dispatchedAt = nowIso;
@@ -209,8 +295,14 @@ export async function POST(req: NextRequest) {
 
     if (action === "settle_contract") {
       const { contractId } = body;
-      const contract = contractsStore.find(c => c.id === contractId);
+      const contract = await findContractById(String(contractId || ""));
       if (!contract) return NextResponse.json({ error: "Contract not found" }, { status: 404 });
+      if (contract.orderStatus === "Settled") {
+        return NextResponse.json({ error: "Contract is already settled." }, { status: 409 });
+      }
+      if (contract.orderStatus !== "Delivered") {
+        return NextResponse.json({ error: "Confirm delivery before releasing escrow settlement." }, { status: 409 });
+      }
 
       const breakdown = computeSettlementBreakdown(contract.quantityKg, contract.agreedPricePerKg);
       contract.orderStatus = "Settled";

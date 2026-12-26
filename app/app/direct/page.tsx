@@ -4,11 +4,12 @@ import { useState, useEffect } from "react";
 import { 
   ShoppingBag, Sparkles, HeartHandshake, Truck, ShieldCheck, 
   MapPin, Clock, Users, ArrowRight, CheckCircle2, Leaf, 
-  Percent, ChevronRight, Phone, AlertCircle
+  Percent, ChevronRight, Phone, AlertCircle, Download
 } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
 import { getLatestPhiStatus } from "@/lib/phi-tracker";
+import { downloadPdfDocument } from "@/lib/pdf-builder";
 import type { TradeEnquiry, TradeContract, TradeSettlement } from "@/lib/trade-engine";
 import { toast } from "sonner";
 
@@ -50,6 +51,7 @@ export default function DirectMarketplacePage() {
   const [sellerContracts, setSellerContracts] = useState<TradeContract[]>([]);
   const [sellerSettlements, setSellerSettlements] = useState<TradeSettlement[]>([]);
   const [quoteInputs, setQuoteInputs] = useState<Record<string, number>>({});
+  const [quoteNotes, setQuoteNotes] = useState<Record<string, string>>({});
 
   const fetchSellerTrade = async () => {
     try {
@@ -72,6 +74,7 @@ export default function DirectMarketplacePage() {
 
   const handleSellerQuote = async (enq: TradeEnquiry) => {
     const price = quoteInputs[enq.id] ?? enq.quotedPricePerKg ?? enq.targetPricePerKg;
+    const message = quoteNotes[enq.id]?.trim() || undefined;
     const action = enq.status === "Enquiry Sent" ? "send_quotation" : "counter_offer";
     const res = await fetch("/api/trade", {
       method: "POST",
@@ -86,11 +89,36 @@ export default function DirectMarketplacePage() {
         quotedPricePerKg: price,
         pricePerKg: price,
         paymentTerms: "Escrow 100% on Delivery",
+        message,
       }),
     });
     if (res.ok) {
       toast.success(`Quotation ₹${price}/kg sent to ${enq.buyerName}.`);
+      setQuoteNotes(p => ({ ...p, [enq.id]: "" }));
       fetchSellerTrade();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      toast.error(err.error || "Failed to send quotation.");
+    }
+  };
+
+  const handleSellerReject = async (enquiryId: string) => {
+    const res = await fetch("/api/trade", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "reject_enquiry",
+        enquiryId,
+        actor: "seller",
+        actorName: user?.name || "Farmer Seller",
+        reason: "Seller declined enquiry.",
+      }),
+    });
+    if (res.ok) {
+      toast.success("Enquiry declined.");
+      fetchSellerTrade();
+    } else {
+      toast.error("Failed to decline enquiry.");
     }
   };
 
@@ -98,12 +126,20 @@ export default function DirectMarketplacePage() {
     const res = await fetch("/api/trade", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "accept_and_sign", enquiryId }),
+      body: JSON.stringify({
+        action: "accept_and_sign",
+        enquiryId,
+        sellerId: user?.id || "f1",
+        sellerName: user?.name || "Farmer Seller",
+      }),
     });
     if (res.ok) {
       toast.success("Contract signed with buyer!");
       await fetchSellerTrade();
       setSellerTab("contracts");
+    } else {
+      const err = await res.json().catch(() => ({}));
+      toast.error(err.error || "Failed to sign contract.");
     }
   };
 
@@ -116,6 +152,9 @@ export default function DirectMarketplacePage() {
     if (res.ok) {
       toast.success("Order marked Dispatched.");
       fetchSellerTrade();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      toast.error(err.error || "Failed to update order status.");
     }
   };
 
@@ -171,8 +210,11 @@ export default function DirectMarketplacePage() {
         })
       });
       if (res.ok) {
+        toast.success("Harvest batch published to marketplace!");
         setIsListingModalOpen(false);
         await fetchBatches();
+      } else {
+        toast.error("Could not publish harvest batch.");
       }
     } catch (err) {
       console.error("Failed to create batch", err);
@@ -320,20 +362,43 @@ export default function DirectMarketplacePage() {
                   </p>
                 </div>
               </div>
-              {enq.status !== "Contract Signed" && (
+              {/* Negotiation Thread */}
+              {enq.negotiations && enq.negotiations.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: 12, borderRadius: 9, background: d.bgAlt, border: `1px solid ${d.border}`, marginBottom: 12 }}>
+                  {enq.negotiations.map(n => (
+                    <div key={n.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontFamily: MRP, color: d.textSub }}>
+                      <span><strong>{n.actor === "seller" ? "You" : n.actorName}:</strong> {n.message}</span>
+                      <span style={{ fontWeight: 700 }}>₹{n.pricePerKg}/kg</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {enq.status !== "Contract Signed" && enq.status !== "Rejected" && (
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                   <input
                     type="number"
                     min={1}
                     value={quoteInputs[enq.id] ?? enq.quotedPricePerKg ?? enq.targetPricePerKg}
                     onChange={e => setQuoteInputs(p => ({ ...p, [enq.id]: Number(e.target.value) }))}
-                    style={{ width: 120, padding: "8px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }}
+                    placeholder="₹/kg"
+                    style={{ width: 105, padding: "8px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }}
+                  />
+                  <input
+                    type="text"
+                    value={quoteNotes[enq.id] ?? ""}
+                    onChange={e => setQuoteNotes(p => ({ ...p, [enq.id]: e.target.value }))}
+                    placeholder="Optional note (e.g. harvest date, grade)"
+                    style={{ flex: 1, minWidth: 180, padding: "8px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 12.5 }}
                   />
                   <button onClick={() => handleSellerQuote(enq)} style={{ padding: "8px 14px", borderRadius: 8, border: "none", background: "#166534", color: "#fff", fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>
-                    {enq.status === "Enquiry Sent" ? "Send Quotation" : "Send Counter-Offer"}
+                    {enq.status === "Enquiry Sent" ? "Send Quotation" : "Counter-Offer"}
+                  </button>
+                  <button onClick={() => handleSellerReject(enq.id)} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid rgba(185,28,28,0.28)", background: "rgba(185,28,28,0.06)", color: "#b91c1c", fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>
+                    Reject
                   </button>
                   <button onClick={() => handleSellerAccept(enq.id)} style={{ padding: "8px 14px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>
-                    Accept & Sign Contract
+                    Accept & Sign
                   </button>
                 </div>
               )}
@@ -357,11 +422,34 @@ export default function DirectMarketplacePage() {
                 </h3>
                 <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>Buyer: {c.buyerName} ({c.buyerType}) · {c.deliveryLocation}</p>
               </div>
-              {c.orderStatus === "Contract Signed" && (
-                <button onClick={() => handleSellerDispatch(c.id)} style={{ padding: "8px 14px", borderRadius: 8, border: "none", background: "#166534", color: "#fff", fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>
-                  Mark Order Dispatched
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  onClick={() =>
+                    downloadPdfDocument({
+                      title: "AGRI-GUARD - COMMERCIAL TRADE CONTRACT",
+                      subtitle: `Contract ${c.id} | ${c.buyerType}`,
+                      metadata: {
+                        Buyer: `${c.buyerName} (${c.buyerType})`,
+                        Seller: c.sellerName,
+                        Crop: c.crop,
+                        Quantity: `${c.quantityKg} kg`,
+                        "Agreed Price": `INR ${c.agreedPricePerKg}/kg`,
+                        "Total Contract Value": `INR ${c.totalValueINR.toLocaleString("en-IN")}`,
+                        "Payment Terms": c.paymentTerms,
+                      },
+                      sections: [{ heading: "Delivery & Quality", lines: [`Destination: ${c.deliveryLocation}`, `Current Order Status: ${c.orderStatus}`] }],
+                    }, `Contract-${c.id}.pdf`)
+                  }
+                  style={{ padding: "8px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+                >
+                  <Download size={13} /> Contract PDF
                 </button>
-              )}
+                {c.orderStatus === "Contract Signed" && (
+                  <button onClick={() => handleSellerDispatch(c.id)} style={{ padding: "8px 14px", borderRadius: 8, border: "none", background: "#166534", color: "#fff", fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>
+                    Mark Order Dispatched
+                  </button>
+                )}
+              </div>
             </div>
           ))}
         </div>
@@ -374,14 +462,37 @@ export default function DirectMarketplacePage() {
               <p style={{ fontFamily: MRP, fontSize: 13.5, color: d.textMuted, margin: 0 }}>No settled payouts yet.</p>
             </div>
           ) : sellerSettlements.map(s => (
-            <div key={s.id} style={{ padding: 18, borderRadius: 12, background: d.card, border: `1px solid ${d.border}` }}>
-              <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: "#166534" }}>{s.id} · {s.status}</span>
-              <h3 style={{ fontFamily: PJS, fontWeight: 700, fontSize: 15.5, color: d.text, margin: "2px 0" }}>
-                Net Payout: ₹{s.netSellerPayoutINR.toLocaleString("en-IN")} ({s.crop})
-              </h3>
-              <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>
-                Gross: ₹{s.grossAmountINR.toLocaleString("en-IN")} · Fee: ₹{s.platformFeeINR.toLocaleString("en-IN")} · Buyer: {s.buyerName}
-              </p>
+            <div key={s.id} style={{ padding: 18, borderRadius: 12, background: d.card, border: `1px solid ${d.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+              <div>
+                <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: "#166534" }}>{s.id} · {s.status}</span>
+                <h3 style={{ fontFamily: PJS, fontWeight: 700, fontSize: 15.5, color: d.text, margin: "2px 0" }}>
+                  Net Payout: ₹{s.netSellerPayoutINR.toLocaleString("en-IN")} ({s.crop})
+                </h3>
+                <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>
+                  Gross: ₹{s.grossAmountINR.toLocaleString("en-IN")} · Fee: ₹{s.platformFeeINR.toLocaleString("en-IN")} · Buyer: {s.buyerName}
+                </p>
+              </div>
+              <button
+                onClick={() =>
+                  downloadPdfDocument({
+                    title: "AGRI-GUARD - ESCROW SETTLEMENT RECEIPT",
+                    subtitle: `Settlement ${s.id}`,
+                    metadata: {
+                      Contract: s.contractId,
+                      Buyer: s.buyerName,
+                      Seller: s.sellerName,
+                      Crop: s.crop,
+                      "Gross Amount": `INR ${s.grossAmountINR.toLocaleString("en-IN")}`,
+                      "Platform Fee (2%)": `INR ${s.platformFeeINR.toLocaleString("en-IN")}`,
+                      "Net Seller Payout": `INR ${s.netSellerPayoutINR.toLocaleString("en-IN")}`,
+                    },
+                    sections: [{ heading: "Settlement Status", lines: [`Status: ${s.status}`, `Settled At: ${s.settledAt}`] }],
+                  }, `Settlement-${s.id}.pdf`)
+                }
+                style={{ padding: "8px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+              >
+                <Download size={13} /> Receipt PDF
+              </button>
             </div>
           ))}
         </div>
