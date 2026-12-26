@@ -520,6 +520,20 @@ runTest("resolveUserCoords resolves user district/state accurately without Nashi
 });
 
 // ─────────────────────────────────────────────────────────────
+// 20. B2B / DIRECT TRADE SETTLEMENT BREAKDOWN TEST
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 20: Commercial Buyer & Seller Trade Settlement Engine");
+
+import { computeSettlementBreakdown } from "../lib/trade-engine.ts";
+
+runTest("computeSettlementBreakdown computes gross, 2% escrow fee, and net seller payout accurately", () => {
+  const res = computeSettlementBreakdown(500, 30, 0.02);
+  assert.equal(res.grossAmountINR, 15000);
+  assert.equal(res.platformFeeINR, 300);
+  assert.equal(res.netSellerPayoutINR, 14700);
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");

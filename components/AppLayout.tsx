@@ -69,11 +69,20 @@ const FARMER_GROUPS: NavGroup[] = [
 
 const BUYER_GROUPS: NavGroup[] = [
   {
-    title: "Direct Marketplace",
+    title: "Buyer Trade Desk",
     items: [
-      { label: "Kisan-to-Kitchen", path: "/app/direct",        icon: ShoppingBag },
-      { label: "Community Radar",  path: "/app/notifications", icon: Bell },
-      { label: "My Profile",       path: "/app/profile",       icon: User },
+      { label: "Trade Hub",             path: "/buyer/dashboard",                  icon: LayoutDashboard },
+      { label: "Browse Harvests",       path: "/buyer/dashboard?tab=marketplace",  icon: ShoppingBag },
+      { label: "Enquiries & Quotes",    path: "/buyer/dashboard?tab=rfqs",         icon: Users },
+      { label: "Contracts & Orders",    path: "/buyer/dashboard?tab=contracts",    icon: ShieldCheck },
+      { label: "Settlements",           path: "/buyer/dashboard?tab=settlements",  icon: IndianRupee },
+    ],
+  },
+  {
+    title: "Account",
+    items: [
+      { label: "Community Radar", path: "/app/notifications", icon: Bell },
+      { label: "My Profile",      path: "/app/profile",       icon: User },
     ],
   },
 ];
@@ -126,7 +135,7 @@ export default function AppLayout({
           : user.role === "admin"
             ? "/admin/dashboard"
             : user.role === "buyer"
-              ? "/app/direct"
+              ? "/buyer/dashboard"
               : "/app/dashboard";
       router.push(fallback);
     }

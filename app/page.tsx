@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import {
   Leaf, Camera, Mic, TrendingUp, Droplets, FileScan, ShieldCheck,
-  ArrowRight, Menu, X, Sun, Moon, CheckCircle2, MapPin, Sprout, Users, BarChart3
+  ArrowRight, Menu, X, Sun, Moon, CheckCircle2, MapPin, Sprout, Users, BarChart3, ShoppingBag
 } from "lucide-react";
 import { useTheme } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
@@ -402,17 +402,18 @@ export default function Landing() {
           <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11.5, color: primaryBtn, letterSpacing: "0.08em", textTransform: "uppercase", margin: "0 0 8px" }}>
             Role-Isolated Workspaces
           </p>
-          <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: "clamp(24px, 3vw, 34px)", letterSpacing: "-0.025em", color: d.text, margin: 0 }}>
-            Dedicated portals for farmers, experts, and admins.
-          </h2>
-        </div>
+            <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: "clamp(24px, 3vw, 34px)", letterSpacing: "-0.025em", color: d.text, margin: 0 }}>
+              Dedicated portals for sellers, commercial buyers, experts, and admins.
+            </h2>
+          </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 }}>
-          {[
-            { icon: Sprout, title: "Farmer Portal", desc: "Crop scanner, OCR label & soil card parser, voice advisor, drip ledger, and direct mandi tools.", cta: "Sign in as Farmer" },
-            { icon: Users, title: "Agronomist Expert Portal", desc: "Review escalated leaf scans, verify AI treatment plans, and chat live with farmers.", cta: "Sign in as Expert" },
-            { icon: BarChart3, title: "Operations Admin", desc: "Monitor real-time platform scan telemetry, registered user roles, and regional coverage.", cta: "Sign in as Admin" },
-          ].map((p) => (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16 }}>
+            {[
+              { icon: Sprout, title: "Farmer & Seller Portal", desc: "Crop diagnostics, OCR soil/label parser, voice advisor, drip ledger, and seller trade desk to quote and settle harvest batches.", cta: "Open Farmer Portal" },
+              { icon: ShoppingBag, title: "Buyer & Commercial Trade", desc: "Built for Wholesalers, Retailers, Restaurants, Exporters, and Dealers: send enquiries, negotiate quotes, sign contracts, and settle orders.", cta: "Open Buyer Trade Desk" },
+              { icon: Users, title: "Agronomist Expert Portal", desc: "Review escalated leaf scans, verify AI treatment plans, export prescriptions, and chat live with farmers.", cta: "Open Expert Portal" },
+              { icon: BarChart3, title: "Operations Admin", desc: "Monitor real-time platform scan telemetry, registered user roles, and regional coverage.", cta: "Open Admin Console" },
+            ].map((p) => (
             <div key={p.title} style={{ padding: 24, borderRadius: 12, border: `1px solid ${d.border}`, background: d.card, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 20 }}>
               <div>
                 <div style={{ width: 36, height: 36, borderRadius: 8, background: d.bgAlt, border: `1px solid ${d.border}`, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
