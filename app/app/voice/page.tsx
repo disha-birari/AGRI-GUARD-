@@ -9,6 +9,7 @@ import { PJS, MRP, shadow } from "@/lib/ds";
 import { UI_LANG_TO_VOICE } from "@/lib/i18n";
 import { StructuredAIResponse } from "@/components/StructuredAIResponse";
 import { downloadIcsEvent, buildGoogleCalendarUrl } from "@/lib/calendar-export";
+import { buildClarificationResponse } from "@/lib/agronomy-safety";
 import type { ReActToolResult, SuggestedCalendarReminder } from "@/lib/agri-react-agent";
 
 interface Msg { 
@@ -267,12 +268,16 @@ export default function AgriVoicePage() {
         console.error("Failed to log voice consultation", e);
       }
     } catch (err) {
-      console.warn("Agri-voice fallback triggered", err);
-      const fallback = selectedLang === "Marathi"
-        ? "पानांवर डाग किंवा करपा आढळल्यास मॅनकोझेब (२ ग्रॅम/लिटर) फवारावे. पाऊस येण्यापूर्वी औषध फवारणी करू नये."
-        : "पत्तियों पर धब्बे दिखने पर मैंकोजेब (2g/L) का छिड़काव करें। बारिश से पहले दवा न डालें।";
-
-      const botMsg: Msg = { role: "bot", text: fallback, time: now() };
+      console.warn("Agri-voice request failed; escalating safely", err);
+      const fallback = buildClarificationResponse(queryText, selectedLang, ["service_unavailable", "crop", "diagnosis"]);
+      const botMsg: Msg = {
+        role: "bot",
+        text: fallback,
+        time: now(),
+        source: "safety_gate_clarification",
+        suggestedRoute: "/app/consultation",
+        actionLabel: "Consult Agronomist Expert",
+      };
       setMsgs(prev => [...prev, botMsg]);
     } finally {
       setThinking(false);
