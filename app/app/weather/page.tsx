@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CloudRain, Wind, Droplets, Sun, Thermometer, RefreshCw, Map, MapPin, Mic, Ban, ShieldCheck } from "lucide-react";
 import { useTheme, useAuth } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
+import { getNextHoursSlice } from "@/lib/weather-window";
 
 const ICONS: Record<string, ElementType> = { sun: Sun, cloud: Droplets, rain: CloudRain };
 
@@ -144,29 +145,33 @@ export default function SmartAdvisorWeather() {
           const weatherCode = json.current.weather_code;
           const conditionText = getConditionFromWmo(weatherCode);
 
-          // Calculate 6-hour rain risk from hourly forecast
-          const next6HoursRainProbs = (json.hourly?.precipitation_probability || []).slice(0, 6);
+          // Calculate 6-hour rain risk starting from the CURRENT local forecast hour (not midnight)
+          const window6h = getNextHoursSlice(json.hourly, json.current?.time, 6);
+          const next6HoursRainProbs = window6h.precipitationProbabilities;
+          const next6HoursWinds = window6h.windSpeeds;
           const maxRainNext6Hrs = next6HoursRainProbs.length > 0 ? Math.max(...next6HoursRainProbs) : (weatherCode >= 51 ? 80 : 10);
+          const maxWindNext6Hrs = next6HoursWinds.length > 0 ? Math.max(...next6HoursWinds) : windSpeed;
           const rainNext6Hrs = maxRainNext6Hrs >= 35 || weatherCode >= 51;
 
           let risk = "Low";
-          if (humidity > 80 || windSpeed > 15 || rainNext6Hrs) {
+          if (humidity > 80 || maxWindNext6Hrs > 15 || rainNext6Hrs) {
             risk = "High";
-          } else if (humidity > 70 || windSpeed > 10) {
+          } else if (humidity > 70 || maxWindNext6Hrs > 10) {
             risk = "Medium";
           }
 
-          // Hourly breakdown for the next 6 hours
-          const currentHour = new Date().getHours();
+          // Hourly breakdown for the next 6 hours from now
           const hourlyForecast = next6HoursRainProbs.map((prob: number, idx: number) => {
-            const h = (currentHour + idx) % 24;
+            const isoTime = window6h.times[idx];
+            const h = isoTime ? Number(isoTime.slice(11, 13)) : (new Date().getHours() + idx) % 24;
             const timeLabel = idx === 0 ? "Now" : `${h % 12 || 12} ${h >= 12 ? "PM" : "AM"}`;
-            const temp = Math.round(json.hourly?.temperature_2m?.[idx] || currentTemp);
+            const temp = Math.round(window6h.temperatures[idx] ?? currentTemp);
+            const hourWind = Math.round(window6h.windSpeeds[idx] ?? windSpeed);
             return {
               time: timeLabel,
               temp,
               rainProb: Math.round(prob),
-              spraySafe: prob < 30 && windSpeed < 14 && temp < 34,
+              spraySafe: prob < 30 && hourWind < 14 && temp < 34,
             };
           });
 
