@@ -878,6 +878,45 @@ runTest("Withholds chemical options on low confidence or unverified label/jurisd
 });
 
 // ─────────────────────────────────────────────────────────────
+// 25. MODULE F — EXPERT CONSULTATION METRICS & WORKFLOW
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 25: Module F Expert Consultation Metrics");
+
+import { computeConsultationMetrics } from "../lib/consultation.ts";
+
+runTest("Computes unresolved counts, average rating, and response time accurately", () => {
+  const base = Date.parse("2026-12-27T10:00:00Z");
+  const metrics = computeConsultationMetrics([
+    {
+      id: "c1", farmerId: "f1", farmerName: "A", crop: "Tomato",
+      issueSummary: "Spots", question: "spots?", mode: "free",
+      shareFarmRecords: true, status: "resolved", rating: 5,
+      createdAt: new Date(base).toISOString(),
+      firstResponseAt: new Date(base + 30 * 60000).toISOString(),
+    },
+    {
+      id: "c2", farmerId: "f2", farmerName: "B", crop: "Onion",
+      issueSummary: "Thrips", question: "thrips?", mode: "paid",
+      shareFarmRecords: false, status: "follow_up", rating: 4,
+      createdAt: new Date(base).toISOString(),
+      firstResponseAt: new Date(base + 90 * 60000).toISOString(),
+    },
+    {
+      id: "c3", farmerId: "f3", farmerName: "C", crop: "Wheat",
+      issueSummary: "Yellowing", question: "yellow?", mode: "free",
+      shareFarmRecords: false, status: "open",
+      createdAt: new Date(base).toISOString(),
+    },
+  ]);
+  assert.equal(metrics.totalCases, 3);
+  assert.equal(metrics.unresolvedCount, 2);
+  assert.equal(metrics.followUpCount, 1);
+  assert.equal(metrics.resolvedCount, 1);
+  assert.equal(metrics.avgRating, 4.5);
+  assert.equal(metrics.avgResponseMinutes, 60);
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");
