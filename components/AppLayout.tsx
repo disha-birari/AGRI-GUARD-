@@ -7,7 +7,7 @@ import {
   History, Bell, User, LogOut, Menu, X, Sun, Moon,
   Leaf, ChevronDown, ShieldCheck, Settings, Users,
   ShoppingBag, Tractor, Droplets, Plus, MapPin, Sprout, MessageSquare, PackageCheck,
-  Search, Bookmark, Truck, Star, FileText, Store, Package
+  Search, Bookmark, Truck, Star, FileText, Store, Package, AlertCircle, ClipboardList
 } from "lucide-react";
 import { useAuth, useTheme, type Role } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
@@ -125,11 +125,27 @@ const SELLER_GROUPS: NavGroup[] = [
 
 const EXPERT_GROUPS: NavGroup[] = [
   {
-    title: "Agronomist Queue",
+    title: "Cases & Review",
     items: [
-      { label: "Dashboard",        path: "/expert/dashboard?tab=reviews", icon: LayoutDashboard },
-      { label: "Review Scans",     path: "/expert/dashboard?tab=reviews", icon: ShieldCheck },
-      { label: "Live Farmer Chat", path: "/expert/dashboard?tab=chats",   icon: Users },
+      { label: "Overview",         path: "/expert/dashboard",               icon: LayoutDashboard },
+      { label: "New Cases",        path: "/expert/dashboard?tab=new-cases", icon: AlertCircle },
+      { label: "Assigned Cases",   path: "/expert/dashboard?tab=assigned",  icon: ClipboardList },
+      { label: "Diagnosis Review", path: "/expert/dashboard?tab=reviews",   icon: ShieldCheck },
+    ],
+  },
+  {
+    title: "Farmer Care",
+    items: [
+      { label: "Farmer Messages",  path: "/expert/dashboard?tab=chats",      icon: MessageSquare },
+      { label: "Advisory Library", path: "/expert/dashboard?tab=library",    icon: FileText },
+      { label: "Follow-ups",       path: "/expert/dashboard?tab=follow-ups", icon: History },
+    ],
+  },
+  {
+    title: "Account",
+    items: [
+      { label: "My Credentials", path: "/app/verification",                 icon: ShieldCheck },
+      { label: "Performance",    path: "/expert/dashboard?tab=performance", icon: Star },
     ],
   },
 ];
