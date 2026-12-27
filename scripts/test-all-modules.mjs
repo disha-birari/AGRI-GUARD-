@@ -1089,6 +1089,33 @@ runTest("Computes advance/balance payment terms and verifies HMAC-SHA256 webhook
 });
 
 // ─────────────────────────────────────────────────────────────
+// 31. MODULE N — GOV SCHEMES FILTERING & REVIEW REMINDERS
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 31: Module N Government Schemes & Insurance Info");
+
+import {
+  OFFICIAL_SCHEMES,
+  PMFBY_CLAIM_DOCUMENT_CHECKLIST,
+  filterSchemes,
+  getSchemesNeedingReview,
+} from "../lib/schemes.ts";
+
+runTest("Filters approved government schemes, validates .gov.in links, and flags due reviews", () => {
+  assert.ok(OFFICIAL_SCHEMES.every(s => s.officialUrl.includes(".gov.in")), "Every scheme must link to an official .gov.in portal");
+  assert.ok(PMFBY_CLAIM_DOCUMENT_CHECKLIST.length >= 4);
+  const ins = filterSchemes(OFFICIAL_SCHEMES, { category: "crop_insurance" });
+  assert.equal(ins.length, 1);
+  assert.equal(ins[0].slug, "pmfby");
+
+  const due = getSchemesNeedingReview(
+    [{ ...OFFICIAL_SCHEMES[0], reviewDueDate: "2027-01-10" }],
+    30,
+    Date.parse("2026-12-27T00:00:00Z")
+  );
+  assert.equal(due.length, 1);
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");

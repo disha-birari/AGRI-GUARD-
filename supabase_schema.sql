@@ -645,5 +645,7 @@ create trigger trg_audit_trade_settlements
 -- Adds: transporters, vehicles, transport_quotes, shipments, shipment_events (Realtime enabled).
 -- See versioned migration: supabase/migrations/20261227001200_payments_invoices_disputes_module_m.sql
 -- Adds: payments, refunds, invoices, payment_disputes, financial_event_log (idempotent, signed webhooks).
+-- See versioned migration: supabase/migrations/20261227001300_schemes_insurance_module_n.sql
+-- Adds: gov_schemes (admin-approved CMS), insurance_policies.
 -- See versioned migration: supabase/migrations/20261227000800_mandi_intelligence_module_g.sql
 -- Adds: mandis, market_prices, price_history, favorite_markets.
