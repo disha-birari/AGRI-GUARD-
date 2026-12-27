@@ -627,3 +627,5 @@ create trigger trg_audit_trade_settlements
 --       verification_documents, and private 'verification-docs' storage bucket with RLS.
 -- See versioned migration: supabase/migrations/20261227000300_farms_fields_crops_activities.sql
 -- Adds: farms, fields, crop_cycles, farm_activities, alerts, and Realtime enrollment.
+-- See versioned migration: supabase/migrations/20261227000400_marketplace_module_c.sql
+-- Adds: produce_listings (FTS GIN), listing_images, rfqs, quotations, orders, order_items, order_events, disputes.

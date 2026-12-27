@@ -55,6 +55,7 @@ const FARMER_GROUPS: NavGroup[] = [
     title: "Markets & Trade",
     items: [
       { label: "Mandi-Pro",          path: "/app/markets",       icon: IndianRupee },
+      { label: "B2B Marketplace",    path: "/marketplace",       icon: ShoppingBag },
       { label: "Kisan-to-Kitchen",   path: "/app/direct",        icon: ShoppingBag },
       { label: "Glut Early Warning", path: "/app/glut-forecast", icon: TrendingDown },
     ],
@@ -73,6 +74,7 @@ const BUYER_GROUPS: NavGroup[] = [
     title: "Buyer Trade Desk",
     items: [
       { label: "Trade Hub",             path: "/buyer/dashboard",                  icon: LayoutDashboard },
+      { label: "B2B Marketplace",       path: "/marketplace",                      icon: ShoppingBag },
       { label: "Browse Harvests",       path: "/buyer/dashboard?tab=marketplace",  icon: ShoppingBag },
       { label: "Enquiries & Quotes",    path: "/buyer/dashboard?tab=rfqs",         icon: Users },
       { label: "Contracts & Orders",    path: "/buyer/dashboard?tab=contracts",    icon: ShieldCheck },
