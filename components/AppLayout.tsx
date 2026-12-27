@@ -152,13 +152,31 @@ const EXPERT_GROUPS: NavGroup[] = [
 
 const ADMIN_GROUPS: NavGroup[] = [
   {
-    title: "Operations",
+    title: "Platform",
     items: [
-      { label: "Dashboard",      path: "/admin/dashboard?section=overview",  icon: LayoutDashboard },
-      { label: "Operations Hub", path: "/admin/operations",                  icon: ShieldCheck },
-      { label: "Verifications",  path: "/admin/verifications",               icon: ShieldCheck },
-      { label: "Users",          path: "/admin/dashboard?section=users",     icon: Users },
-      { label: "Analytics",      path: "/admin/dashboard?section=analytics", icon: Settings },
+      { label: "Overview",      path: "/admin/dashboard?section=overview", icon: LayoutDashboard },
+      { label: "Users & Roles", path: "/admin/dashboard?section=users",    icon: Users },
+      { label: "Verification",  path: "/admin/verifications",              icon: ShieldCheck },
+    ],
+  },
+  {
+    title: "Marketplace & Ops",
+    items: [
+      { label: "Listings", path: "/admin/operations?tab=listings", icon: ShoppingBag },
+      { label: "Orders",   path: "/admin/operations?tab=orders",   icon: PackageCheck },
+      { label: "Payments", path: "/admin/operations?tab=payments", icon: IndianRupee },
+      { label: "Disputes", path: "/admin/operations?tab=disputes", icon: AlertCircle },
+      { label: "Experts",  path: "/admin/operations?tab=experts",  icon: Users },
+    ],
+  },
+  {
+    title: "Quality & Governance",
+    items: [
+      { label: "AI Quality",        path: "/admin/operations?tab=ai-quality",  icon: Camera },
+      { label: "Market Data",       path: "/admin/operations?tab=market-data", icon: FileText },
+      { label: "Reports",           path: "/admin/dashboard?section=analytics",icon: History },
+      { label: "Platform Settings", path: "/admin/operations?tab=settings",    icon: Settings },
+      { label: "Audit Logs",        path: "/admin/operations?tab=audit-logs",  icon: ClipboardList },
     ],
   },
 ];
