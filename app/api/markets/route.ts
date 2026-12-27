@@ -111,7 +111,7 @@ export async function GET(req: NextRequest) {
 
     // Optional live AGMARKNET integration when DATA_GOV_API_KEY is configured
     const dataGovKey = process.env.DATA_GOV_API_KEY;
-    let liveAgmarknetMap: Record<string, number> = {};
+    const liveAgmarknetMap: Record<string, number> = {};
     let source = "reference_apmc_baseline";
     if (dataGovKey) {
       try {
