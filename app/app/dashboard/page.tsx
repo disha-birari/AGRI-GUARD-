@@ -66,9 +66,9 @@ function FarmerDashboardInner() {
 
   const [cropName, setCropName] = useState("Tomato");
   const [cropVariety, setCropVariety] = useState("");
-  const [sowingDate, setSowingDate] = useState(new Date().toISOString().slice(0, 10));
+  const [sowingDate, setSowingDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [harvestDate, setHarvestDate] = useState(
-    new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10)
+    () => new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10)
   );
   const [cropArea, setCropArea] = useState(1);
 
