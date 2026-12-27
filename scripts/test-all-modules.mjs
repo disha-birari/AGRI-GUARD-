@@ -956,6 +956,36 @@ runTest("Refuses to label baseline or stale prices as 'Best Verified'", () => {
 });
 
 // ─────────────────────────────────────────────────────────────
+// 26. MODULE I — SOIL, FERTILISER & WATER VARIANCE PLANNER
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 26: Module I Soil, Fertiliser & Water Variance");
+
+import { computeFertilizerPlan, compareWaterUsage } from "../lib/soil-fertilizer.ts";
+
+runTest("Computes soil-test-adjusted NPK and Urea/SSP/MOP plan with pH guidance", () => {
+  const noSoil = computeFertilizerPlan({ crop: "Tomato", areaAcres: 2 });
+  assert.ok(noSoil.warnings.some(w => w.toLowerCase().includes("soil health card")));
+
+  const withSoil = computeFertilizerPlan({
+    crop: "Tomato",
+    areaAcres: 2,
+    soilPh: 5.7,
+    availableNKgPerAcre: 60,
+    availablePKgPerAcre: 20,
+    availableKKgPerAcre: 40,
+  });
+  assert.ok(withSoil.recommendedNKg < noSoil.recommendedNKg, "Measured soil N must reduce fertiliser dose");
+  assert.ok(withSoil.ureaKg > 0 && withSoil.sspKg > 0 && withSoil.mopKg > 0);
+  assert.ok(withSoil.phNote.toLowerCase().includes("acidic"));
+});
+
+runTest("Compares estimated vs actual irrigation water usage accurately", () => {
+  assert.equal(compareWaterUsage(10000, 10500).status, "on_target");
+  assert.equal(compareWaterUsage(10000, 13000).status, "over_irrigated");
+  assert.equal(compareWaterUsage(10000, 7000).status, "under_irrigated");
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");
