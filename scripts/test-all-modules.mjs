@@ -986,6 +986,25 @@ runTest("Compares estimated vs actual irrigation water usage accurately", () => 
 });
 
 // ─────────────────────────────────────────────────────────────
+// 27. MODULE J — EQUIPMENT RENTAL AVAILABILITY & PRICING
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 27: Module J Equipment Rental (Krishi-Share)");
+
+import {
+  hasDateOverlap,
+  calculateRentalTotal,
+  isWithinServiceRadius,
+} from "../lib/equipment-rental.ts";
+
+runTest("Detects overlapping booking dates, computes totals, and checks service radius", () => {
+  assert.equal(hasDateOverlap("2026-12-28", "2026-12-30", "2026-12-29", "2027-01-01"), true);
+  assert.equal(hasDateOverlap("2026-12-28", "2026-12-29", "2026-12-30", "2027-01-01"), false);
+  assert.equal(calculateRentalTotal(650, 4), 2600);
+  assert.equal(isWithinServiceRadius(18, 25), true);
+  assert.equal(isWithinServiceRadius(30, 25), false);
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");
