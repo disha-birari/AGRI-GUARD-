@@ -1,413 +1,600 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import type { ReactNode, CSSProperties } from "react";
-import { Camera, CloudRain, IndianRupee, Award, Radar, ArrowRight, FileScan, Droplets, ShoppingBag, TrendingDown, Tractor, ShieldAlert, Mic } from "lucide-react";
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import {
+  MapPin, Sprout, CloudRain, ShieldAlert, Droplets, IndianRupee,
+  ShoppingBag, PackageCheck, Plus, CheckCircle2, Download, Share2,
+  Camera, Calendar, ArrowRight, Bell
+} from "lucide-react";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { useAuth, useTheme } from "@/lib/context";
 import { db } from "@/lib/db";
 import { resolveUserCoords } from "@/lib/geo";
+import { getNextHoursSlice } from "@/lib/weather-window";
+import { downloadPdfDocument } from "@/lib/pdf-builder";
+import {
+  loadFarmerWorkspace,
+  saveFarmerWorkspace,
+  computeCropGrowthStage,
+  getSchemeInsuranceReminders,
+  type ActivityType,
+  type FarmerWorkspaceData,
+  type ShareScope,
+} from "@/lib/farmer-workspace";
 import { PJS, MRP, shadow } from "@/lib/ds";
+import { toast } from "sonner";
 
-function Card({ children, style = {} }: { children: ReactNode; style?: CSSProperties }) {
-  const { d, isDark } = useTheme();
-  return (
-    <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 12, padding: 20, boxShadow: shadow(isDark, 1), ...style }}>
-      {children}
-    </div>
-  );
-}
+type ModalKind = "farm" | "field" | "crop" | "activity" | null;
 
-function SectionLabel({ children }: { children: string }) {
-  const { d } = useTheme();
-  return (
-    <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", letterSpacing: "0.08em", margin: "0 0 12px" }}>
-      {children}
-    </p>
-  );
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const map: Record<string, [string, string]> = {
-    treated:    ["#15803d", "rgba(21,128,61,0.12)"],
-    consulting: ["#c2410c", "rgba(194,65,12,0.12)"],
-    healthy:    ["#0f766e", "rgba(15,118,110,0.12)"],
-    high:       ["#b91c1c", "rgba(185,28,28,0.10)"],
-    medium:     ["#c2410c", "rgba(194,65,12,0.10)"],
-    low:        ["#15803d", "rgba(21,128,61,0.10)"],
-  };
-  const [col, bg] = map[status.toLowerCase()] ?? ["#6f766f", "rgba(111,118,111,0.12)"];
-  return (
-    <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: col, background: bg, padding: "3px 9px", borderRadius: 6, textTransform: "capitalize" }}>
-      {status}
-    </span>
-  );
-}
-
-export default function MainDashboard() {
+export default function FarmerDashboardPage() {
   const router = useRouter();
   const { user } = useAuth();
   const { d, isDark } = useTheme();
 
+  const [ws, setWs] = useState<FarmerWorkspaceData>({ farms: [], fields: [], cropCycles: [], activities: [] });
   const [scans, setScans] = useState<any[]>([]);
-  const [nearestAlert, setNearestAlert] = useState<any | null>(null);
-  const [bestMarket, setBestMarket] = useState<any | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [openExpertCases, setOpenExpertCases] = useState(0);
+  const [batchesCount, setBatchesCount] = useState(0);
+  const [enquiriesCount, setEnquiriesCount] = useState(0);
+  const [contractsCount, setContractsCount] = useState(0);
+  const [settledCount, setSettledCount] = useState(0);
+  const [bestMarket, setBestMarket] = useState<{ name: string; price: number; source: string } | null>(null);
+  const [weather, setWeather] = useState<{
+    temp: number | null;
+    maxRain6h: number | null;
+    maxWind6h: number | null;
+    severe: boolean;
+    source: string;
+    updatedAt: string | null;
+  }>({ temp: null, maxRain6h: null, maxWind6h: null, severe: false, source: "Loading…", updatedAt: null });
+
+  const [modal, setModal] = useState<ModalKind>(null);
+
+  // Form states
+  const [farmName, setFarmName] = useState("");
+  const [farmAcres, setFarmAcres] = useState(3);
+  const [fieldName, setFieldName] = useState("");
+  const [fieldFarmId, setFieldFarmId] = useState("");
+  const [fieldAcres, setFieldAcres] = useState(1.5);
+  const [fieldSoil, setFieldSoil] = useState("Black Cotton (Clayey)");
+  const [fieldIrrigation, setFieldIrrigation] = useState("Drip");
+  const [fieldLat, setFieldLat] = useState<string>("");
+  const [fieldLon, setFieldLon] = useState<string>("");
+  const [boundaryText, setBoundaryText] = useState("");
+
+  const [cropName, setCropName] = useState("Tomato");
+  const [cropVariety, setCropVariety] = useState("");
+  const [sowingDate, setSowingDate] = useState(new Date().toISOString().slice(0, 10));
+  const [harvestDate, setHarvestDate] = useState(
+    new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10)
+  );
+  const [cropArea, setCropArea] = useState(1);
+
+  const [actType, setActType] = useState<ActivityType>("irrigation");
+  const [actTitle, setActTitle] = useState("");
+  const [actNotes, setActNotes] = useState("");
+  const [actScheduled, setActScheduled] = useState(new Date().toISOString().slice(0, 10));
+  const [actShare, setActShare] = useState<ShareScope>("none");
+  const [actPhoto, setActPhoto] = useState<string | undefined>(undefined);
 
   const primaryBtn = isDark ? "#34d399" : "#166534";
   const primaryText = isDark ? "#052e16" : "#ffffff";
 
   useEffect(() => {
+    setWs(loadFarmerWorkspace(user?.id));
+  }, [user?.id]);
+
+  const updateWs = (next: FarmerWorkspaceData) => {
+    setWs(next);
+    saveFarmerWorkspace(user?.id, next);
+  };
+
+  useEffect(() => {
     let active = true;
-    async function loadData() {
-      try {
-        const primaryCrop = user?.crops?.[0] || "Tomato";
-        const fallbackCoords = resolveUserCoords(user?.district, user?.state);
-        const [fetchedScans, communityRes, marketRes] = await Promise.all([
-          db.getScans(user?.id),
-          fetch(`/api/community?lat=${fallbackCoords.lat}&lon=${fallbackCoords.lon}&radius=35`).then(r => (r.ok ? r.json() : null)).catch(() => null),
-          fetch(`/api/markets?crop=${encodeURIComponent(primaryCrop)}&weight=500&lat=${fallbackCoords.lat}&lon=${fallbackCoords.lon}`).then(r => (r.ok ? r.json() : null)).catch(() => null),
-        ]);
-        if (active) {
-          setScans(fetchedScans);
-          setNearestAlert(communityRes?.alerts?.[0] || null);
-          setBestMarket(marketRes?.bestMarket || null);
-        }
-      } catch (err) {
-        console.error("Failed to load dashboard data", err);
-      } finally {
-        if (active) setLoading(false);
+    async function loadLive() {
+      const uid = user?.id || "f1";
+      const crop = user?.crops?.[0] || "Tomato";
+      const coords = resolveUserCoords(user?.district, user?.state);
+
+      const [scansData, marketRes, directRes, tradeRes, weatherRes] = await Promise.all([
+        db.getScans(user?.id).catch(() => []),
+        fetch(`/api/markets?crop=${encodeURIComponent(crop)}&weight=500&lat=${coords.lat}&lon=${coords.lon}`).then(r => (r.ok ? r.json() : null)).catch(() => null),
+        fetch("/api/direct").then(r => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`/api/trade?role=seller&userId=${encodeURIComponent(uid)}`).then(r => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&current=temperature_2m,wind_speed_10m&hourly=precipitation_probability,wind_speed_10m&forecast_days=2&timezone=auto`).then(r => (r.ok ? r.json() : null)).catch(() => null),
+      ]);
+
+      if (!active) return;
+
+      const sList = Array.isArray(scansData) ? scansData : [];
+      setScans(sList);
+      setOpenExpertCases(sList.filter((s: any) => String(s.status || "").toLowerCase() === "consulting").length);
+
+      if (marketRes?.bestMarket?.price) {
+        setBestMarket({
+          name: marketRes.bestMarket.name,
+          price: Number(marketRes.bestMarket.price),
+          source: marketRes.source === "live_agmarknet" ? "Live AGMARKNET" : "Reference APMC baseline",
+        });
+      }
+
+      setBatchesCount(Array.isArray(directRes?.batches) ? directRes.batches.length : 0);
+      setEnquiriesCount(Array.isArray(tradeRes?.enquiries) ? tradeRes.enquiries.length : 0);
+      setContractsCount(Array.isArray(tradeRes?.contracts) ? tradeRes.contracts.length : 0);
+      setSettledCount(Array.isArray(tradeRes?.settlements) ? tradeRes.settlements.length : 0);
+
+      if (weatherRes?.hourly) {
+        const w6 = getNextHoursSlice(weatherRes.hourly, weatherRes.current?.time, 6);
+        const maxRain = w6.precipitationProbabilities.length ? Math.max(...w6.precipitationProbabilities) : 0;
+        const maxWind = w6.windSpeeds.length ? Math.max(...w6.windSpeeds) : 0;
+        setWeather({
+          temp: Math.round(weatherRes.current?.temperature_2m ?? 0),
+          maxRain6h: Math.round(maxRain),
+          maxWind6h: Math.round(maxWind),
+          severe: maxRain >= 50 || maxWind >= 20,
+          source: "Open-Meteo Live",
+          updatedAt: new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
+        });
+      } else {
+        setWeather({
+          temp: null,
+          maxRain6h: null,
+          maxWind6h: null,
+          severe: false,
+          source: "Offline / Unavailable",
+          updatedAt: null,
+        });
       }
     }
-    loadData();
+    loadLive();
     return () => { active = false; };
-  }, [user?.id, user?.crops]);
+  }, [user?.id, user?.district, user?.state, user?.crops]);
 
-  const lastScan = scans[0] || null;
+  const totalAcres = ws.farms.reduce((sum, f) => sum + Number(f.totalAcres || 0), 0);
+  const activeCrops = ws.cropCycles.filter(c => c.status === "active");
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const dueTodayTasks = ws.activities.filter(a => !a.completed && (!a.scheduledFor || a.scheduledFor <= todayIso));
+  const dueIrrigationCount = dueTodayTasks.filter(a => a.activityType === "irrigation").length;
 
-  const healthChartData = scans
-    .slice(0, 7)
-    .reverse()
-    .map((s, idx) => ({
-      date: s.date ? String(s.date).slice(0, 6) : `Scan ${idx + 1}`,
-      healthy: s.disease === "Healthy" ? 1 : 0,
-      diseased: s.disease === "Healthy" ? 0 : 1,
-    }));
+  const primaryCropCycle = activeCrops[0];
+  const primaryStage = primaryCropCycle
+    ? computeCropGrowthStage(primaryCropCycle.sowingDate, primaryCropCycle.expectedHarvestDate)
+    : null;
 
-  const totalScans = scans.length;
-  const diseasedStopped = scans.filter(s => s.disease !== "Healthy").length;
-  const estimatedYieldSavedKg = diseasedStopped * 240;
-  const estimatedProfitBoost = diseasedStopped * 7200;
+  const captureGps = () => {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      toast.error("GPS not available in this browser.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        setFieldLat(pos.coords.latitude.toFixed(5));
+        setFieldLon(pos.coords.longitude.toFixed(5));
+        toast.success("GPS coordinates captured.");
+      },
+      () => toast.error("Could not access GPS permission.")
+    );
+  };
 
-  const coreActions = [
-    {
-      eyebrow: "Diagnostics",
-      title: "Digital Doctor",
-      desc: "Scan a leaf for pixel-level disease analysis with organic and chemical treatment schedules.",
-      icon: Camera,
-      color: "#166534",
-      path: "/app/scanner",
-      buttonText: "Open Scanner",
-    },
-    {
-      eyebrow: "Advisory",
-      title: "Weather & Spray Window",
-      desc: "Check hyperlocal rain probability, wind speed, and safe spraying windows before mixing.",
-      icon: CloudRain,
-      color: "#0f766e",
-      path: "/app/weather",
-      buttonText: "Check Window",
-    },
-    {
-      eyebrow: "Markets",
-      title: "Mandi-Pro Arbitrage",
-      desc: "Compare net harvest realization across nearby APMCs after transport costs.",
-      icon: IndianRupee,
-      color: "#c2410c",
-      path: "/app/markets",
-      buttonText: "Compare Mandis",
-    },
-  ];
+  const handleAddFarm = (e: FormEvent) => {
+    e.preventDefault();
+    if (!farmName.trim()) return;
+    const farm = {
+      id: `farm-${Date.now()}`,
+      userId: user?.id || "guest",
+      name: farmName.trim(),
+      state: user?.state || "Maharashtra",
+      district: user?.district || "",
+      village: user?.village || "",
+      totalAcres: Number(farmAcres) || 1,
+      createdAt: new Date().toISOString(),
+    };
+    updateWs({ ...ws, farms: [farm, ...ws.farms] });
+    setFarmName("");
+    setModal(null);
+    toast.success("Farm added.");
+  };
 
-  const workspaceTools = [
-    { title: "OCR Label & Soil", desc: "Dosage & NPK card parser", path: "/app/ocr", icon: FileScan, col: "#6d28d9" },
-    { title: "Agri-Voice", desc: "9-language ICAR advisor", path: "/app/voice", icon: Mic, col: "#0f766e" },
-    { title: "Smart Drip Ledger", desc: "FAO-56 water scheduling", path: "/app/irrigation", icon: Droplets, col: "#0369a1" },
-    { title: "Kisan-to-Kitchen", desc: "Direct harvest listings", path: "/app/direct", icon: ShoppingBag, col: "#15803d" },
-    { title: "Glut Early Warning", desc: "14-day crash forecast", path: "/app/glut-forecast", icon: TrendingDown, col: "#b91c1c" },
-    { title: "Krishi-Share Rent", desc: "P2P tractor & drone rental", path: "/app/machinery", icon: Tractor, col: "#c2410c" },
-    { title: "PMFBY Loss Claim", desc: "Weather-backed claim estimator", path: "/app/insurance", icon: ShieldAlert, col: "#b45309" },
-  ];
+  const handleAddField = (e: FormEvent) => {
+    e.preventDefault();
+    if (!fieldName.trim()) return;
+    const boundaryCoords: [number, number][] = boundaryText
+      .split(/\r?\n/)
+      .map(line => line.split(",").map(s => Number(s.trim())))
+      .filter(pair => pair.length === 2 && Number.isFinite(pair[0]) && Number.isFinite(pair[1])) as [number, number][];
+    const field = {
+      id: `field-${Date.now()}`,
+      farmId: fieldFarmId || ws.farms[0]?.id || "default-farm",
+      name: fieldName.trim(),
+      areaAcres: Number(fieldAcres) || 1,
+      soilType: fieldSoil,
+      irrigationType: fieldIrrigation,
+      centerLat: fieldLat ? Number(fieldLat) : undefined,
+      centerLon: fieldLon ? Number(fieldLon) : undefined,
+      boundaryCoords: boundaryCoords.length >= 3 ? boundaryCoords : undefined,
+      createdAt: new Date().toISOString(),
+    };
+    updateWs({ ...ws, fields: [field, ...ws.fields] });
+    setFieldName("");
+    setBoundaryText("");
+    setModal(null);
+    toast.success("Field mapped and saved.");
+  };
+
+  const handleAddCrop = (e: FormEvent) => {
+    e.preventDefault();
+    const cycle = {
+      id: `crop-${Date.now()}`,
+      fieldId: ws.fields[0]?.id,
+      crop: cropName.trim() || "Tomato",
+      variety: cropVariety.trim() || "Standard",
+      sowingDate,
+      expectedHarvestDate: harvestDate,
+      areaAcres: Number(cropArea) || 1,
+      status: "active" as const,
+      createdAt: new Date().toISOString(),
+    };
+    updateWs({ ...ws, cropCycles: [cycle, ...ws.cropCycles] });
+    setCropVariety("");
+    setModal(null);
+    toast.success("Crop cycle added.");
+  };
+
+  const handleAddActivity = (e: FormEvent) => {
+    e.preventDefault();
+    const act = {
+      id: `act-${Date.now()}`,
+      fieldId: ws.fields[0]?.id,
+      cropCycleId: activeCrops[0]?.id,
+      activityType: actType,
+      title: actTitle.trim() || `${actType[0].toUpperCase()}${actType.slice(1)} task`,
+      notes: actNotes.trim(),
+      photoDataUrl: actPhoto,
+      scheduledFor: actScheduled,
+      completed: false,
+      sharedWith: actShare,
+      createdAt: new Date().toISOString(),
+    };
+    updateWs({ ...ws, activities: [act, ...ws.activities] });
+    setActTitle("");
+    setActNotes("");
+    setActPhoto(undefined);
+    setModal(null);
+    toast.success("Farm activity logged.");
+  };
+
+  const toggleActivityDone = (id: string) => {
+    updateWs({
+      ...ws,
+      activities: ws.activities.map(a => (a.id === id ? { ...a, completed: !a.completed } : a)),
+    });
+  };
+
+  const cycleShareScope = (id: string) => {
+    const order: ShareScope[] = ["none", "agronomist", "buyer", "both"];
+    updateWs({
+      ...ws,
+      activities: ws.activities.map(a => {
+        if (a.id !== id) return a;
+        const next = order[(order.indexOf(a.sharedWith) + 1) % order.length];
+        return { ...a, sharedWith: next };
+      }),
+    });
+  };
+
+  const handleDownloadReport = () => {
+    downloadPdfDocument(
+      {
+        title: "AGRI-GUARD - FARM OPERATIONS REPORT",
+        subtitle: `${user?.name || "Farmer"} | ${new Date().toLocaleDateString("en-IN")}`,
+        metadata: {
+          Farms: `${ws.farms.length} (${totalAcres} acres)`,
+          "Active Crops": `${activeCrops.length}`,
+          "Logged Activities": `${ws.activities.length}`,
+          "Best Mandi Price": bestMarket ? `INR ${bestMarket.price}/qtl (${bestMarket.source})` : "Unavailable",
+          "Weather Source": `${weather.source}${weather.updatedAt ? ` at ${weather.updatedAt}` : ""}`,
+        },
+        sections: [
+          {
+            heading: "Active Crop Cycles",
+            lines: activeCrops.length
+              ? activeCrops.map(c => `${c.crop} (${c.variety}) - ${c.areaAcres} ac - Sown ${c.sowingDate}, Harvest ${c.expectedHarvestDate}`)
+              : ["No active crop cycles recorded."],
+          },
+          {
+            heading: "Recent Farm Activities",
+            lines: ws.activities.length
+              ? ws.activities.slice(0, 15).map(a => `[${a.completed ? "DONE" : "DUE"}] ${a.activityType.toUpperCase()}: ${a.title} (Shared: ${a.sharedWith})`)
+              : ["No activities recorded yet."],
+          },
+        ],
+      },
+      "AgriGuard-Farm-Report.pdf"
+    );
+  };
+
+  const activityChartData = ["sowing", "irrigation", "fertiliser", "spraying", "pruning", "harvesting"].map(t => ({
+    type: t.slice(0, 5),
+    count: ws.activities.filter(a => a.activityType === t).length,
+  }));
+
+  const reminders = getSchemeInsuranceReminders();
 
   return (
     <div className="tabular-nums">
-      {/* Executive Header */}
-      <div style={{ marginBottom: 24, display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 14 }}>
+      {/* Header & Quick Actions */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
         <div>
           <h1 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 25, color: d.text, margin: "0 0 4px", letterSpacing: "-0.02em" }}>
             Welcome back, {user?.name?.split(" ")[0] || "Farmer"}
           </h1>
-          <p style={{ fontFamily: MRP, fontSize: 13.5, color: d.textMuted, margin: 0 }}>
-            {user?.village ? `${user.village}, ` : ""}{user?.district || "Nashik"} · {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
+          <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: 0 }}>
+            Weather: <strong>{weather.source}</strong>{weather.updatedAt ? ` · Updated ${weather.updatedAt}` : ""}
           </p>
         </div>
-
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button
-            onClick={() => router.push("/app/history")}
-            style={{
-              padding: "9px 14px", borderRadius: 8, background: d.card, border: `1px solid ${d.border}`,
-              color: d.text, fontFamily: PJS, fontWeight: 600, fontSize: 13, cursor: "pointer",
-              display: "inline-flex", alignItems: "center", gap: 7,
-            }}
-          >
-            <Award size={15} color={primaryBtn} /> Season Report
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button onClick={() => setModal("farm")} style={{ padding: "8px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.card, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <Plus size={14} /> Farm
           </button>
-          <button
-            onClick={() => router.push("/app/scanner")}
-            style={{
-              padding: "9px 16px", borderRadius: 8, background: primaryBtn, border: "none",
-              color: primaryText, fontFamily: PJS, fontWeight: 700, fontSize: 13, cursor: "pointer",
-              display: "inline-flex", alignItems: "center", gap: 7,
-            }}
-          >
-            <Camera size={15} /> Scan Crop Leaf
+          <button onClick={() => setModal("field")} style={{ padding: "8px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.card, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <MapPin size={14} /> Map Field
+          </button>
+          <button onClick={() => setModal("crop")} style={{ padding: "8px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.card, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <Sprout size={14} /> Crop Cycle
+          </button>
+          <button onClick={() => setModal("activity")} style={{ padding: "8px 14px", borderRadius: 8, border: "none", background: primaryBtn, color: primaryText, fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <Plus size={14} /> Log Activity
+          </button>
+          <button onClick={handleDownloadReport} style={{ padding: "8px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.card, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <Download size={14} /> Report PDF
           </button>
         </div>
       </div>
 
-      {/* Primary 3 Workflows */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 14, marginBottom: 20 }}>
-        {coreActions.map((item) => (
-          <Card key={item.title} style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 16 }}>
-            <div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-                <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: d.textMuted, textTransform: "uppercase", letterSpacing: "0.08em" }}>
-                  {item.eyebrow}
-                </span>
-                <div style={{ width: 34, height: 34, borderRadius: 8, background: `${item.color}14`, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <item.icon size={17} color={item.color} />
-                </div>
-              </div>
-              <h2 style={{ fontFamily: PJS, fontWeight: 700, fontSize: 17, color: d.text, margin: "0 0 6px", letterSpacing: "-0.01em" }}>
-                {item.title}
-              </h2>
-              <p style={{ fontFamily: MRP, fontSize: 13, color: d.textSub, margin: 0, lineHeight: 1.55 }}>
-                {item.desc}
-              </p>
+      {/* SECTION 1: IMPORTANT NUMBERS AT THE TOP (8 KPI Cards) */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12, marginBottom: 22 }}>
+        {[
+          { label: "My Farms & Area", val: `${totalAcres.toFixed(1)} ac`, sub: `${ws.farms.length} farm(s) · ${ws.fields.length} field(s)`, icon: MapPin, col: "#166534", path: undefined },
+          { label: "Active Crops & Stage", val: `${activeCrops.length} Active`, sub: primaryCropCycle && primaryStage ? `${primaryCropCycle.crop}: ${primaryStage.stage}` : "Add a crop cycle", icon: Sprout, col: "#0f766e", path: undefined },
+          { label: "Weather & Spray Alert", val: weather.temp !== null ? `${weather.temp}°C` : "—", sub: weather.maxRain6h !== null ? `Next 6h rain ${weather.maxRain6h}% · wind ${weather.maxWind6h} km/h` : weather.source, icon: CloudRain, col: weather.severe ? "#b91c1c" : "#0369a1", path: "/app/weather" },
+          { label: "Crop Health & Cases", val: `${scans.length} Scans`, sub: `${openExpertCases} open expert case(s)`, icon: ShieldAlert, col: "#c2410c", path: "/app/scanner" },
+          { label: "Irrigation Due Today", val: `${dueIrrigationCount} Due`, sub: "View FAO-56 drip schedule", icon: Droplets, col: "#0369a1", path: "/app/irrigation" },
+          { label: "Current Mandi Price", val: bestMarket ? `₹${bestMarket.price}/qtl` : "—", sub: bestMarket ? bestMarket.source : "Check Mandi-Pro", icon: IndianRupee, col: "#15803d", path: "/app/markets" },
+          { label: "Listings & Enquiries", val: `${batchesCount} / ${enquiriesCount}`, sub: "Batches listed / buyer RFQs", icon: ShoppingBag, col: "#6d28d9", path: "/app/direct" },
+          { label: "Orders & Settlements", val: `${contractsCount} / ${settledCount}`, sub: "Signed contracts / paid", icon: PackageCheck, col: "#166534", path: "/app/direct" },
+        ].map(k => (
+          <div
+            key={k.label}
+            onClick={() => k.path && router.push(k.path)}
+            style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 12, padding: 16, boxShadow: shadow(isDark, 1), cursor: k.path ? "pointer" : "default" }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <span style={{ fontFamily: MRP, fontSize: 11.5, fontWeight: 600, color: d.textMuted }}>{k.label}</span>
+              <k.icon size={15} color={k.col} />
             </div>
-            <button
-              onClick={() => router.push(item.path)}
-              style={{
-                alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 6,
-                background: "transparent", border: "none", padding: 0, cursor: "pointer",
-                fontFamily: PJS, fontWeight: 700, fontSize: 13, color: item.color,
-              }}
-            >
-              {item.buttonText} <ArrowRight size={14} />
-            </button>
-          </Card>
+            <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 21, color: d.text, margin: "0 0 3px" }}>{k.val}</p>
+            <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: 0 }}>{k.sub}</p>
+          </div>
         ))}
       </div>
 
-      {/* Live Telemetry Row */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14, marginBottom: 20 }}>
-        {/* Outbreak Radar */}
-        <Card>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-              <Radar size={15} color="#b91c1c" />
-              <SectionLabel>Community Outbreak Radar</SectionLabel>
-            </div>
-            {nearestAlert && (
-              <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11, color: "#b91c1c", background: "rgba(185,28,28,0.1)", padding: "2px 8px", borderRadius: 6 }}>
-                {nearestAlert.distanceKm} km away
-              </span>
-            )}
-          </div>
-
-          {nearestAlert ? (
-            <>
-              <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 15.5, color: d.text, margin: "0 0 4px" }}>
-                {nearestAlert.crop}: {nearestAlert.disease}
-              </p>
-              <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: "0 0 10px" }}>
-                {nearestAlert.location} · {nearestAlert.reportedTime || "Live"}
-              </p>
-              <p style={{ fontFamily: MRP, fontSize: 13, color: d.textSub, margin: "0 0 14px", lineHeight: 1.5 }}>
-                <strong>Recommended action:</strong> {nearestAlert.advice}
-              </p>
-            </>
-          ) : (
-            <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: "0 0 14px" }}>
-              {loading ? "Checking nearby outbreak radar…" : "No active outbreaks reported within 35 km."}
-            </p>
-          )}
-
-          <button
-            onClick={() => router.push("/app/notifications")}
-            style={{ width: "100%", padding: "9px 12px", borderRadius: 8, background: d.bgAlt, border: `1px solid ${d.border}`, color: d.text, fontFamily: PJS, fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}
-          >
-            View All Nearby Alerts
-          </button>
-        </Card>
-
-        {/* Recent Leaf Scan */}
-        <Card>
-          <SectionLabel>Recent Leaf Diagnosis</SectionLabel>
-          {lastScan ? (
-            <div style={{ display: "flex", gap: 14, alignItems: "flex-start", marginBottom: 14 }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`https://images.unsplash.com/${lastScan.img || "photo-1416879595882-3373a0480b5b"}?w=80&h=80&fit=crop&auto=format`} alt="" style={{ width: 56, height: 56, borderRadius: 9, objectFit: "cover", flexShrink: 0, border: `1px solid ${d.border}` }} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, marginBottom: 4 }}>
-                  <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 15, color: d.text, margin: 0 }}>{lastScan.disease}</p>
-                  <StatusBadge status={lastScan.status} />
-                </div>
-                <p style={{ fontFamily: MRP, fontSize: 12, color: d.textSub, margin: "0 0 8px" }}>
-                  Crop: <strong>{lastScan.crop}</strong> · {lastScan.date}
-                </p>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <div style={{ flex: 1, height: 5, borderRadius: 999, background: d.bgMuted, overflow: "hidden" }}>
-                    <div style={{ width: `${lastScan.confidence}%`, height: "100%", borderRadius: 999, background: lastScan.confidence >= 90 ? "#15803d" : "#c2410c" }} />
-                  </div>
-                  <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11.5, color: d.textMuted }}>{lastScan.confidence}%</span>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: "0 0 14px" }}>
-              {loading ? "Loading your scan history…" : "No scans saved yet. Scan a crop leaf to start your farm health record."}
-            </p>
-          )}
-          <button
-            onClick={() => router.push("/app/scanner")}
-            style={{ width: "100%", padding: "9px 12px", borderRadius: 8, background: d.bgAlt, border: `1px solid ${d.border}`, color: d.text, fontFamily: PJS, fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}
-          >
-            {lastScan ? "Open Treatment Plan" : "Scan Your First Leaf"}
-          </button>
-        </Card>
-
-        {/* Mandi Leader */}
-        <Card>
-          <SectionLabel>Mandi-Pro Price Leader</SectionLabel>
-          {bestMarket ? (
-            <>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10 }}>
-                <div>
-                  <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 16, color: d.text, margin: 0 }}>{bestMarket.name.split(",")[0]}</p>
-                  <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>{bestMarket.km} km away · {bestMarket.demand}</p>
-                </div>
-                <div style={{ textAlign: "right" }}>
-                  <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 18, color: d.text, margin: 0 }}>₹{bestMarket.price}/qtl</p>
-                  <p style={{ fontFamily: MRP, fontSize: 11.5, color: bestMarket.delta >= 0 ? "#15803d" : "#b91c1c", fontWeight: 700, margin: 0 }}>
-                    {bestMarket.delta >= 0 ? `+${bestMarket.delta}` : bestMarket.delta} vs base
-                  </p>
-                </div>
-              </div>
-              <div style={{ padding: "9px 12px", borderRadius: 8, background: d.bgAlt, border: `1px solid ${d.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-                <span style={{ fontFamily: MRP, fontSize: 12, color: d.textSub }}>Est. net on 500 kg:</span>
-                <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 13.5, color: primaryBtn }}>₹{Number(bestMarket.netRevenue || 0).toLocaleString("en-IN")}</span>
-              </div>
-            </>
-          ) : (
-            <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: "0 0 14px" }}>
-              Loading live APMC market rates…
-            </p>
-          )}
-          <button
-            onClick={() => router.push("/app/markets")}
-            style={{ width: "100%", padding: "9px 12px", borderRadius: 8, background: d.bgAlt, border: `1px solid ${d.border}`, color: d.text, fontFamily: PJS, fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}
-          >
-            Compare All Mandis
-          </button>
-        </Card>
-      </div>
-
-      {/* Crop Health Trend & Season Value */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 14, marginBottom: 20 }}>
-        <Card>
-          <SectionLabel>Crop Health Trend</SectionLabel>
-          {healthChartData.length > 0 ? (
-            <div style={{ width: "100%", height: 165 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={healthChartData} margin={{ top: 4, right: 8, bottom: 0, left: -24 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke={d.border} />
-                  <XAxis dataKey="date" tick={{ fontFamily: MRP, fontSize: 10.5, fill: d.textMuted }} tickLine={false} axisLine={false} />
-                  <YAxis tick={{ fontFamily: MRP, fontSize: 10.5, fill: d.textMuted }} tickLine={false} axisLine={false} />
-                  <Tooltip contentStyle={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 8, fontFamily: MRP, fontSize: 12 }} />
-                  <Line type="monotone" dataKey="healthy" stroke="#15803d" strokeWidth={2} dot={false} name="Healthy" />
-                  <Line type="monotone" dataKey="diseased" stroke="#c2410c" strokeWidth={2} dot={false} name="Diseased" />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
-            <div style={{ height: 165, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
-              <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: 0 }}>
-                Your crop health chart populates automatically after you save leaf scans.
-              </p>
-            </div>
-          )}
-        </Card>
-
-        <Card style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-          <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-              <SectionLabel>Season Impact Summary</SectionLabel>
-              <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11.5, color: primaryBtn }}>
-                {totalScans} Saved Scan{totalScans === 1 ? "" : "s"}
-              </span>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 14 }}>
-              <div style={{ padding: "12px", borderRadius: 9, background: d.bgAlt, border: `1px solid ${d.border}` }}>
-                <p style={{ fontFamily: MRP, fontSize: 11.5, color: d.textMuted, margin: 0 }}>Est. Yield Saved</p>
-                <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 19, color: d.text, margin: "4px 0 0" }}>{estimatedYieldSavedKg} kg</p>
-              </div>
-              <div style={{ padding: "12px", borderRadius: 9, background: d.bgAlt, border: `1px solid ${d.border}` }}>
-                <p style={{ fontFamily: MRP, fontSize: 11.5, color: d.textMuted, margin: 0 }}>Est. Value Protected</p>
-                <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 19, color: primaryBtn, margin: "4px 0 0" }}>+₹{estimatedProfitBoost.toLocaleString("en-IN")}</p>
-              </div>
-            </div>
-          </div>
-
-          <button
-            onClick={() => router.push("/app/history")}
-            style={{ width: "100%", padding: "9px 12px", borderRadius: 8, background: d.bgAlt, border: `1px solid ${d.border}`, color: d.text, fontFamily: PJS, fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}
-          >
-            Open Full Season Report
-          </button>
-        </Card>
-      </div>
-
-      {/* Specialized Farm Tools */}
-      <div>
-        <SectionLabel>Specialized Farm Modules</SectionLabel>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 10 }}>
-          {workspaceTools.map((tool) => (
-            <button
-              key={tool.path}
-              onClick={() => router.push(tool.path)}
-              style={{
-                padding: "13px 14px", borderRadius: 10, background: d.card, border: `1px solid ${d.border}`,
-                cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: 12,
-                transition: "border-color 0.15s",
-              }}
-              onMouseEnter={e => (e.currentTarget.style.borderColor = tool.col)}
-              onMouseLeave={e => (e.currentTarget.style.borderColor = d.border)}
-            >
-              <div style={{ width: 34, height: 34, borderRadius: 8, background: `${tool.col}14`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                <tool.icon size={16} color={tool.col} />
-              </div>
-              <div style={{ minWidth: 0 }}>
-                <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13, color: d.text, margin: "0 0 1px" }}>{tool.title}</p>
-                <p style={{ fontFamily: MRP, fontSize: 11.5, color: d.textMuted, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{tool.desc}</p>
-              </div>
+      {/* SECTION 2: TODAY'S TASKS & REMINDERS (Middle) */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16, marginBottom: 22 }}>
+        <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, padding: 20, boxShadow: shadow(isDark, 1) }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 16, color: d.text, margin: 0 }}>
+              Today&apos;s Farm Tasks ({dueTodayTasks.length})
+            </h2>
+            <button onClick={() => setModal("activity")} style={{ background: "transparent", border: "none", color: primaryBtn, fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
+              + Add Task
             </button>
-          ))}
+          </div>
+          {dueTodayTasks.length === 0 ? (
+            <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: 0 }}>
+              No tasks due today. Use &ldquo;Log Activity&rdquo; to schedule irrigation, fertiliser, spraying, pruning, or harvesting.
+            </p>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {dueTodayTasks.slice(0, 6).map(t => (
+                <div key={t.id} style={{ padding: 11, borderRadius: 9, background: d.bgAlt, border: `1px solid ${d.border}`, display: "flex", alignItems: "center", gap: 10 }}>
+                  <button
+                    onClick={() => toggleActivityDone(t.id)}
+                    aria-label="Complete task"
+                    style={{ background: "transparent", border: "none", cursor: "pointer", padding: 0, color: d.textMuted }}
+                  >
+                    <CheckCircle2 size={18} color={t.completed ? primaryBtn : d.textMuted} />
+                  </button>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13, color: d.text, margin: 0 }}>{t.title}</p>
+                    <p style={{ fontFamily: MRP, fontSize: 11.5, color: d.textMuted, margin: 0, textTransform: "capitalize" }}>
+                      {t.activityType} {t.scheduledFor ? `· Due ${t.scheduledFor}` : ""}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Scheme & Insurance Reminders */}
+        <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, padding: 20, boxShadow: shadow(isDark, 1) }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 12 }}>
+            <Bell size={16} color="#c2410c" />
+            <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 16, color: d.text, margin: 0 }}>
+              Scheme & Insurance Reminders
+            </h2>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {reminders.map(r => (
+              <div key={r.id} style={{ padding: 12, borderRadius: 9, background: d.bgAlt, border: `1px solid ${d.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                <div>
+                  <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13.5, color: d.text, margin: "0 0 2px" }}>{r.title}</p>
+                  <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>{r.detail}</p>
+                </div>
+                <button onClick={() => router.push(r.actionPath)} style={{ background: "transparent", border: "none", color: primaryBtn, cursor: "pointer", padding: 4 }}>
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
+
+      {/* SECTION 3: RECENT ACTIVITY, SHARING & CHART (Below) */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
+        <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, padding: 20, boxShadow: shadow(isDark, 1) }}>
+          <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 16, color: d.text, margin: "0 0 12px" }}>
+            Recent Farm Activity & Shared Records
+          </h2>
+          {ws.activities.length === 0 ? (
+            <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: 0 }}>
+              No activities logged yet. All records save offline-first for field use.
+            </p>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+              {ws.activities.slice(0, 8).map(a => (
+                <div key={a.id} style={{ padding: 11, borderRadius: 9, background: d.bgAlt, border: `1px solid ${d.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                    {a.photoDataUrl && <Camera size={14} color={primaryBtn} />}
+                    <div>
+                      <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 13, color: d.text, margin: 0, textDecoration: a.completed ? "line-through" : "none" }}>
+                        {a.title}
+                      </p>
+                      <p style={{ fontFamily: MRP, fontSize: 11, color: d.textMuted, margin: 0, textTransform: "capitalize" }}>
+                        {a.activityType} {a.notes ? `· ${a.notes}` : ""}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => cycleShareScope(a.id)}
+                    style={{ padding: "4px 9px", borderRadius: 6, border: `1px solid ${d.border}`, background: d.card, color: a.sharedWith === "none" ? d.textMuted : primaryBtn, fontFamily: MRP, fontWeight: 700, fontSize: 11, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
+                  >
+                    <Share2 size={11} /> {a.sharedWith === "none" ? "Private" : `Shared: ${a.sharedWith}`}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, padding: 20, boxShadow: shadow(isDark, 1) }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 12 }}>
+            <Calendar size={16} color={primaryBtn} />
+            <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 16, color: d.text, margin: 0 }}>Activity Breakdown</h2>
+          </div>
+          <div style={{ width: "100%", height: 210 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={activityChartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke={d.border} />
+                <XAxis dataKey="type" stroke={d.textMuted} fontSize={11} />
+                <YAxis allowDecimals={false} stroke={d.textMuted} fontSize={11} />
+                <Tooltip />
+                <Bar dataKey="count" fill={primaryBtn} radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+
+      {/* MODALS */}
+      {modal && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", backdropFilter: "blur(3px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 120, padding: 16 }}>
+          <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, width: "100%", maxWidth: 460, padding: 22 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+              <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 18, color: d.text, margin: 0 }}>
+                {modal === "farm" ? "Add Farm" : modal === "field" ? "Map Field (GPS / Boundary)" : modal === "crop" ? "Add Crop Cycle" : "Log Farm Activity"}
+              </h2>
+              <button onClick={() => setModal(null)} style={{ background: "transparent", border: "none", color: d.textMuted, fontSize: 18, cursor: "pointer" }}>✕</button>
+            </div>
+
+            {modal === "farm" && (
+              <form onSubmit={handleAddFarm} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <input required value={farmName} onChange={e => setFarmName(e.target.value)} placeholder="Farm name (e.g. North Plot)" style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }} />
+                <input type="number" min={0.1} step={0.1} value={farmAcres} onChange={e => setFarmAcres(Number(e.target.value))} placeholder="Total area (acres)" style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }} />
+                <button type="submit" style={{ padding: 11, borderRadius: 8, border: "none", background: primaryBtn, color: primaryText, fontFamily: PJS, fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>Save Farm</button>
+              </form>
+            )}
+
+            {modal === "field" && (
+              <form onSubmit={handleAddField} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <input required value={fieldName} onChange={e => setFieldName(e.target.value)} placeholder="Field name (e.g. Drip Block A)" style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }} />
+                {ws.farms.length > 0 && (
+                  <select value={fieldFarmId} onChange={e => setFieldFarmId(e.target.value)} style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }}>
+                    {ws.farms.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+                  </select>
+                )}
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  <input type="number" min={0.1} step={0.1} value={fieldAcres} onChange={e => setFieldAcres(Number(e.target.value))} placeholder="Acres" style={{ padding: "9px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }} />
+                  <select value={fieldIrrigation} onChange={e => setFieldIrrigation(e.target.value)} style={{ padding: "9px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }}>
+                    <option>Drip</option><option>Sprinkler</option><option>Flood</option><option>Rainfed</option>
+                  </select>
+                </div>
+                <select value={fieldSoil} onChange={e => setFieldSoil(e.target.value)} style={{ padding: "9px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }}>
+                  <option>Black Cotton (Clayey)</option><option>Red Loamy</option><option>Sandy Loam</option>
+                </select>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 8 }}>
+                  <input value={fieldLat} onChange={e => setFieldLat(e.target.value)} placeholder="Latitude" style={{ padding: "9px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 12.5 }} />
+                  <input value={fieldLon} onChange={e => setFieldLon(e.target.value)} placeholder="Longitude" style={{ padding: "9px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 12.5 }} />
+                  <button type="button" onClick={captureGps} style={{ padding: "9px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>GPS</button>
+                </div>
+                <textarea rows={2} value={boundaryText} onChange={e => setBoundaryText(e.target.value)} placeholder="Optional boundary points (one lat,lon per line)" style={{ padding: "9px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 12 }} />
+                <button type="submit" style={{ padding: 11, borderRadius: 8, border: "none", background: primaryBtn, color: primaryText, fontFamily: PJS, fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>Save Field</button>
+              </form>
+            )}
+
+            {modal === "crop" && (
+              <form onSubmit={handleAddCrop} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <input required value={cropName} onChange={e => setCropName(e.target.value)} placeholder="Crop (e.g. Tomato)" style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }} />
+                <input value={cropVariety} onChange={e => setCropVariety(e.target.value)} placeholder="Variety (e.g. Abhinav F1)" style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }} />
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  <input type="date" value={sowingDate} onChange={e => setSowingDate(e.target.value)} style={{ padding: "9px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 12.5 }} />
+                  <input type="date" value={harvestDate} onChange={e => setHarvestDate(e.target.value)} style={{ padding: "9px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 12.5 }} />
+                </div>
+                <input type="number" min={0.1} step={0.1} value={cropArea} onChange={e => setCropArea(Number(e.target.value))} placeholder="Area (acres)" style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }} />
+                <button type="submit" style={{ padding: 11, borderRadius: 8, border: "none", background: primaryBtn, color: primaryText, fontFamily: PJS, fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>Save Crop Cycle</button>
+              </form>
+            )}
+
+            {modal === "activity" && (
+              <form onSubmit={handleAddActivity} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <select value={actType} onChange={e => setActType(e.target.value as ActivityType)} style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }}>
+                  <option value="sowing">Sowing</option>
+                  <option value="irrigation">Irrigation</option>
+                  <option value="fertiliser">Fertiliser</option>
+                  <option value="spraying">Spraying</option>
+                  <option value="pruning">Pruning</option>
+                  <option value="harvesting">Harvesting</option>
+                </select>
+                <input value={actTitle} onChange={e => setActTitle(e.target.value)} placeholder="Activity summary" style={{ padding: "10px 12px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 13 }} />
+                <textarea rows={2} value={actNotes} onChange={e => setActNotes(e.target.value)} placeholder="Notes (dosage, litres, labour, observations)" style={{ padding: "9px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 12.5 }} />
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  <input type="date" value={actScheduled} onChange={e => setActScheduled(e.target.value)} aria-label="Reminder date" style={{ padding: "9px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 12.5 }} />
+                  <select value={actShare} onChange={e => setActShare(e.target.value as ShareScope)} style={{ padding: "9px 10px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: MRP, fontSize: 12.5 }}>
+                    <option value="none">Private</option>
+                    <option value="agronomist">Share: Agronomist</option>
+                    <option value="buyer">Share: Buyer</option>
+                    <option value="both">Share: Both</option>
+                  </select>
+                </div>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={e => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onloadend = () => setActPhoto(reader.result as string);
+                    reader.readAsDataURL(file);
+                  }}
+                  style={{ fontFamily: MRP, fontSize: 12, color: d.textSub }}
+                />
+                <button type="submit" style={{ padding: 11, borderRadius: 8, border: "none", background: primaryBtn, color: primaryText, fontFamily: PJS, fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>Save Activity</button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -625,3 +625,5 @@ create trigger trg_audit_trade_settlements
 -- See versioned migration: supabase/migrations/20261227000200_identity_and_verification.sql
 -- Adds: user_roles, business_profiles, agronomist_profiles,
 --       verification_documents, and private 'verification-docs' storage bucket with RLS.
+-- See versioned migration: supabase/migrations/20261227000300_farms_fields_crops_activities.sql
+-- Adds: farms, fields, crop_cycles, farm_activities, alerts, and Realtime enrollment.
