@@ -5,7 +5,7 @@ import { light, dark } from "./ds";
 import { supabase } from "./supabase";
 import { translateUI, type UILang } from "./i18n";
 
-export type Role = "farmer" | "buyer" | "expert" | "admin";
+export type Role = "farmer" | "buyer" | "seller" | "expert" | "admin";
 
 export type BuyerCategory = "Wholesaler" | "Retailer" | "Restaurant" | "Exporter" | "Dealer" | "Society";
 
@@ -14,9 +14,11 @@ export interface User {
   name: string;
   email: string;
   role: Role;
+  capabilities?: Role[];
   avatar: string;
   language: string;
   buyerType?: BuyerCategory;
+  shopName?: string;
   phone?: string;
   state?: string;
   district?: string;

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Leaf, ArrowRight, Check, Sprout, Microscope, ShoppingBag, CheckCircle2 } from "lucide-react";
+import { Leaf, ArrowRight, Check, Sprout, Microscope, ShoppingBag, CheckCircle2, Store } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { supabase } from "@/lib/supabase";
 import { db } from "@/lib/db";
@@ -18,7 +18,7 @@ export default function Signup() {
   const { isDark, d } = useTheme();
 
   const [step, setStep] = useState(1);
-  const [role, setRole] = useState<"farmer" | "buyer" | "expert">("farmer");
+  const [role, setRole] = useState<"farmer" | "buyer" | "seller" | "expert">("farmer");
   const [form, setForm] = useState({ name: "", email: "", phone: "", password: "", state: "Maharashtra", district: "", village: "", farmSize: "", buyerType: "Wholesaler", crops: [] as string[] });
   const [loading, setLoading] = useState(false);
 
@@ -99,7 +99,7 @@ export default function Signup() {
             crops: form.crops,
           });
 
-          router.push(role === "expert" ? "/expert/dashboard" : role === "buyer" ? "/buyer/dashboard" : "/app/dashboard");
+          router.push(role === "expert" ? "/expert/dashboard" : role === "buyer" ? "/buyer/dashboard" : role === "seller" ? "/seller/dashboard" : "/app/dashboard");
         }
       } catch (err: any) {
         toast.error(err.message || "Failed to create account. Verify details.");
@@ -140,7 +140,7 @@ export default function Signup() {
           joined: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }),
         });
         login(newUser);
-        router.push(role === "expert" ? "/expert/dashboard" : role === "buyer" ? "/buyer/dashboard" : "/app/dashboard");
+        router.push(role === "expert" ? "/expert/dashboard" : role === "buyer" ? "/buyer/dashboard" : role === "seller" ? "/seller/dashboard" : "/app/dashboard");
       }, 450);
     }
   };
@@ -208,7 +208,7 @@ export default function Signup() {
               Step {step} of 3
             </span>
             <span style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted }}>
-              {step === 1 ? "Account Role" : step === 2 ? "Personal Details" : role === "farmer" ? "Farm Profile" : role === "buyer" ? "Delivery Location" : "Expertise"}
+              {step === 1 ? "Account Role" : step === 2 ? "Personal Details" : role === "farmer" ? "Farm Profile" : role === "buyer" ? "Delivery Location" : role === "seller" ? "Store Location" : "Expertise"}
             </span>
           </div>
           <div style={{ display: "flex", gap: 6, marginBottom: 22 }}>
@@ -226,6 +226,7 @@ export default function Signup() {
                   {([
                     { r: "farmer" as const, label: "Farmer", desc: "Crop diagnosis, voice advisor, drip ledger, and mandi tools", icon: Sprout },
                     { r: "buyer" as const, label: "Direct Buyer / Society", desc: "Pre-order fresh farm harvest batches directly from growers", icon: ShoppingBag },
+                    { r: "seller" as const, label: "Agri-Input Seller", desc: "List seeds, fertilisers, equipment and verified crop-protection inputs", icon: Store },
                     { r: "expert" as const, label: "Agronomist / Expert", desc: "Verify AI diagnoses and consult live with farmers", icon: Microscope },
                   ]).map((opt) => {
                     const active = role === opt.r;
@@ -282,7 +283,7 @@ export default function Signup() {
             {step === 3 && (
               <div>
                 <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 21, color: d.text, margin: "0 0 20px" }}>
-                  {role === "farmer" ? "Your farm profile" : role === "buyer" ? "Your delivery location" : "Your agronomy expertise"}
+                  {role === "farmer" ? "Your farm profile" : role === "buyer" ? "Your delivery location" : role === "seller" ? "Your store profile" : "Your agronomy expertise"}
                 </h2>
                 {role === "buyer" ? (
                   <div style={{ display: "flex", flexDirection: "column", gap: 14, marginBottom: 22 }}>
