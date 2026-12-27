@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, Suspense, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   MapPin, Sprout, CloudRain, ShieldAlert, Droplets, IndianRupee,
   ShoppingBag, PackageCheck, Plus, CheckCircle2, Download, Share2,
@@ -27,8 +27,9 @@ import { toast } from "sonner";
 
 type ModalKind = "farm" | "field" | "crop" | "activity" | null;
 
-export default function FarmerDashboardPage() {
+function FarmerDashboardInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user } = useAuth();
   const { d, isDark } = useTheme();
 
@@ -84,6 +85,12 @@ export default function FarmerDashboardPage() {
   useEffect(() => {
     setWs(loadFarmerWorkspace(user?.id));
   }, [user?.id]);
+
+  useEffect(() => {
+    const view = searchParams.get("view");
+    if (view === "farms") setModal("farm");
+    else if (view === "crops") setModal("crop");
+  }, [searchParams]);
 
   const updateWs = (next: FarmerWorkspaceData) => {
     setWs(next);
@@ -596,5 +603,13 @@ export default function FarmerDashboardPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function FarmerDashboardPage() {
+  return (
+    <Suspense fallback={<div style={{ padding: 24 }}>Loading farmer dashboard…</div>}>
+      <FarmerDashboardInner />
+    </Suspense>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Activity, ShieldCheck, AlertTriangle, Download, CheckCircle2,
   XCircle, ShoppingBag, IndianRupee, ArrowRight
@@ -15,9 +15,27 @@ interface ServiceStatus {
   configured: boolean;
 }
 
-export default function AdminOperationsPage() {
+const OPS_TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "listings", label: "Listings" },
+  { id: "orders", label: "Orders" },
+  { id: "payments", label: "Payments" },
+  { id: "disputes", label: "Disputes" },
+  { id: "experts", label: "Experts" },
+  { id: "ai-quality", label: "AI Quality" },
+  { id: "market-data", label: "Market Data" },
+  { id: "settings", label: "Platform Settings" },
+  { id: "audit-logs", label: "Audit Logs" },
+] as const;
+
+type OpsTab = (typeof OPS_TABS)[number]["id"];
+
+function AdminOperationsInner() {
   const { d, isDark } = useTheme();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const rawTab = searchParams.get("tab") || "overview";
+  const activeTab: OpsTab = OPS_TABS.some(t => t.id === rawTab) ? (rawTab as OpsTab) : "overview";
 
   const [services, setServices] = useState<ServiceStatus[]>([]);
   const [marketStatus, setMarketStatus] = useState<string>("Checking…");
@@ -102,6 +120,70 @@ export default function AdminOperationsPage() {
         </button>
       </div>
 
+      {/* Tab Switcher synced with sidebar ?tab= */}
+      <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 8, marginBottom: 18, borderBottom: `1px solid ${d.border}` }}>
+        {OPS_TABS.map((t) => {
+          const active = activeTab === t.id;
+          return (
+            <button
+              key={t.id}
+              onClick={() => router.push(t.id === "overview" ? "/admin/operations" : `/admin/operations?tab=${t.id}`)}
+              style={{
+                padding: "7px 12px", borderRadius: 7, border: "none",
+                background: active ? primaryBtn : "transparent",
+                color: active ? (isDark ? "#052e16" : "#fff") : d.textSub,
+                fontFamily: PJS, fontWeight: active ? 700 : 600, fontSize: 12.5,
+                cursor: "pointer", whiteSpace: "nowrap",
+              }}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Focused Section Panel when a specific sidebar tab is selected */}
+      {activeTab !== "overview" && (
+        <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 14, padding: 20, marginBottom: 18, boxShadow: shadow(isDark, 1) }}>
+          <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 17, color: d.text, margin: "0 0 6px" }}>
+            {OPS_TABS.find(t => t.id === activeTab)?.label}
+          </h2>
+          <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: "0 0 12px" }}>
+            {activeTab === "listings" && `${listingsCount} produce listing(s) currently tracked across the marketplace.`}
+            {activeTab === "orders" && `${ordersCount} order(s) recorded. Verify fulfilment and dispatch milestones here.`}
+            {activeTab === "payments" && `${paymentsCount} payment record(s) tracked. Only webhook-verified payments should mark orders paid.`}
+            {activeTab === "disputes" && `${disputesCount} open dispute(s) requiring evidence review and admin resolution.`}
+            {activeTab === "experts" && `${unresolvedCases} unresolved consultation case(s) currently queued across agronomists.`}
+            {activeTab === "ai-quality" && "Monitor low-confidence diagnoses, chemical safety-gate blocks, and expert overrides."}
+            {activeTab === "market-data" && `Current mandi feed status: ${marketStatus}. Stale or baseline prices are never labelled 'Best Verified'.`}
+            {activeTab === "settings" && "Review environment integration keys below. Sensitive credentials must remain server-side."}
+            {activeTab === "audit-logs" && "Use Export Audit Report PDF above to download a timestamped operations snapshot."}
+          </p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {activeTab === "listings" && (
+              <button onClick={() => router.push("/marketplace")} style={{ padding: "8px 13px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: PJS, fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+                Open Marketplace →
+              </button>
+            )}
+            {activeTab === "experts" && (
+              <button onClick={() => router.push("/expert/dashboard")} style={{ padding: "8px 13px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: PJS, fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+                Open Expert Queue →
+              </button>
+            )}
+            {activeTab === "market-data" && (
+              <button onClick={() => router.push("/app/markets")} style={{ padding: "8px 13px", borderRadius: 8, border: `1px solid ${d.border}`, background: d.bgAlt, color: d.text, fontFamily: PJS, fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+                Inspect Mandi Prices →
+              </button>
+            )}
+            {activeTab === "audit-logs" && (
+              <button onClick={handleExportReport} style={{ padding: "8px 13px", borderRadius: 8, border: "none", background: primaryBtn, color: isDark ? "#052e16" : "#fff", fontFamily: PJS, fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>
+                Download Audit Snapshot PDF
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* KPI Strip */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))", gap: 12, marginBottom: 22 }}>
         {[
@@ -170,5 +252,13 @@ export default function AdminOperationsPage() {
         ))}
       </div>
     </div>
+  );
+}
+
+export default function AdminOperationsPage() {
+  return (
+    <Suspense fallback={<div style={{ padding: 24 }}>Loading operations console…</div>}>
+      <AdminOperationsInner />
+    </Suspense>
   );
 }

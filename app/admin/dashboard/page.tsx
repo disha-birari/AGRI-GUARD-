@@ -9,7 +9,7 @@ import { useTheme } from "@/lib/context";
 import { db, type LocalAccountRecord } from "@/lib/db";
 import { PJS, MRP, shadow } from "@/lib/ds";
 
-type RoleFilter = "all" | "farmer" | "expert" | "admin";
+type RoleFilter = "all" | "farmer" | "buyer" | "seller" | "expert" | "admin";
 
 function Card({ children, style = {}, d, isDark }: { children: ReactNode; style?: CSSProperties; d: any; isDark: boolean }) {
   return (
@@ -76,7 +76,7 @@ function AdminDashboardInner() {
     return matchRole && matchSearch;
   });
 
-  const roleColor: Record<string, string> = { farmer: "#c4501a", expert: "#436464", admin: "#456348" };
+  const roleColor: Record<string, string> = { farmer: "#c4501a", buyer: "#0f766e", seller: "#b45309", expert: "#436464", admin: "#456348" };
   const safeTotal = Math.max(1, stats.totalUsers);
 
   return (
