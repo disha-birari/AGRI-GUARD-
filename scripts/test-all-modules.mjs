@@ -1116,6 +1116,32 @@ runTest("Filters approved government schemes, validates .gov.in links, and flags
 });
 
 // ─────────────────────────────────────────────────────────────
+// 32. MODULE O — MULTILINGUAL VOICE TRIAGE (MARATHI EXAMPLE)
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 32: Module O Multilingual Voice Triage");
+
+import { buildVoiceTriage } from "../lib/voice-triage.ts";
+
+runTest("Marathi tomato leaf-spot voice query asks for photo and onset date before diagnosis", () => {
+  const q = "माझ्या टोमॅटोच्या पानांवर डाग पडले आहेत";
+  const nlp = nlpEngine.classifyIntent(q);
+  const triage = buildVoiceTriage({
+    intent: nlp.intent,
+    detectedLanguage: nlp.detectedLanguage,
+    crops: nlp.entities.crops,
+    hasPhoto: false,
+    hasOnsetDate: false,
+    query: q,
+  });
+  assert.ok(triage !== null);
+  assert.ok(triage.missing.includes("photo"));
+  assert.ok(triage.missing.includes("symptom_onset"));
+  assert.equal(triage.requiresPhoto, true);
+  assert.equal(triage.nextRoute, "/app/scanner");
+  assert.ok(triage.followUpQuestions.some(x => x.includes("फोटो")));
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");

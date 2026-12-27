@@ -4,6 +4,7 @@ import { nlpEngine } from "@/lib/nlp-engine";
 import { generateGeminiContent } from "@/lib/gemini";
 import { voiceSemanticCache } from "@/lib/ai-cache";
 import { runAgriReActTools } from "@/lib/agri-react-agent";
+import { buildVoiceTriage } from "@/lib/voice-triage";
 import {
   buildClarificationResponse,
   containsChemicalPesticide,
@@ -40,6 +41,16 @@ export async function POST(req: NextRequest) {
       suggestedRoute: nlpAnalysis.suggestedRoute,
       actionLabel: nlpAnalysis.actionLabel,
     };
+
+    // STEP 1.1: Guided voice triage (asks for photo & onset date when diagnosing)
+    const triage = buildVoiceTriage({
+      intent: nlpAnalysis.intent,
+      detectedLanguage: language || nlpAnalysis.detectedLanguage,
+      crops: nlpAnalysis.entities.crops,
+      hasPhoto: Boolean(body.hasPhoto),
+      hasOnsetDate: Boolean(body.hasOnsetDate),
+      query,
+    });
 
     // STEP 1.25: Agri-ReAct Live Tool Execution
     const reactOut = await runAgriReActTools(nlpAnalysis, { lat, lon, locationLabel: location });
@@ -98,6 +109,7 @@ export async function POST(req: NextRequest) {
         ...nlpMeta,
         toolResults: reactOut.toolResults,
         calendarReminder: reactOut.calendarReminder,
+        triage,
         tokensSaved: true,
         latencyMs: 12
       });
