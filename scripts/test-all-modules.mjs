@@ -1064,6 +1064,31 @@ runTest("Estimates vehicle-specific transport costs and flags >2% weight discrep
 });
 
 // ─────────────────────────────────────────────────────────────
+// 30. MODULE M — PAYMENTS, SPLITS & SIGNED WEBHOOK VERIFICATION
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 30: Module M Payments & Signed Webhooks");
+
+import { computePaymentSplit, signWebhookPayload, verifyWebhookSignature } from "../lib/payments.ts";
+
+runTest("Computes advance/balance payment terms and verifies HMAC-SHA256 webhook signatures", () => {
+  const adv = computePaymentSplit(10000, "advance", 0.02, 30);
+  assert.equal(adv.grossAmountINR, 3000);
+  assert.equal(adv.remainingBalanceINR, 7000);
+  assert.equal(adv.platformFeeINR, 60);
+  assert.equal(adv.netSellerAmountINR, 2940);
+
+  const bal = computePaymentSplit(10000, "balance", 0.02, 30);
+  assert.equal(bal.grossAmountINR, 7000);
+  assert.equal(bal.remainingBalanceINR, 0);
+
+  const body = JSON.stringify({ action: "webhook_confirm", paymentId: "PAY-123" });
+  const secret = "test-webhook-secret";
+  const sig = signWebhookPayload(body, secret);
+  assert.equal(verifyWebhookSignature(body, sig, secret), true);
+  assert.equal(verifyWebhookSignature(body, "tampered-sig", secret), false);
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");
