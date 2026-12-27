@@ -629,3 +629,5 @@ create trigger trg_audit_trade_settlements
 -- Adds: farms, fields, crop_cycles, farm_activities, alerts, and Realtime enrollment.
 -- See versioned migration: supabase/migrations/20261227000400_marketplace_module_c.sql
 -- Adds: produce_listings (FTS GIN), listing_images, rfqs, quotations, orders, order_items, order_events, disputes.
+-- See versioned migration: supabase/migrations/20261227000500_input_marketplace_module_d.sql
+-- Adds: seller_stores, products (FTS GIN), product_variants, inventory, carts, cart_items, purchase_orders, returns.

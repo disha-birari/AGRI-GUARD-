@@ -788,6 +788,56 @@ runTest("Ranks multi-farmer quotations by lowest price/best grade and prevents o
 });
 
 // ─────────────────────────────────────────────────────────────
+// 23. MODULE D — AGRI-INPUTS MARKETPLACE & CHEMICAL SAFETY GATE
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 23: Module D Agri-Inputs Marketplace & Label Safety");
+
+import {
+  INPUT_CATEGORIES,
+  validateChemicalSafetyMetadata,
+  filterInputProducts,
+} from "../lib/input-marketplace.ts";
+
+runTest("Enforces mandatory safety metadata on crop-protection products and covers all 8 categories", () => {
+  assert.equal(INPUT_CATEGORIES.length, 8);
+  const blocked = validateChemicalSafetyMetadata({
+    category: "crop_protection",
+    activeIngredient: "Mancozeb",
+    registrationNumber: "",
+    permittedUses: [],
+    safetyWarnings: [],
+  });
+  assert.equal(blocked.valid, false);
+  assert.ok(blocked.missing.includes("registrationNumber"));
+  assert.ok(blocked.missing.includes("safetyWarnings"));
+
+  const allowed = validateChemicalSafetyMetadata({
+    category: "crop_protection",
+    activeIngredient: "Mancozeb 75% WP",
+    registrationNumber: "CIR-12345",
+    permittedUses: ["Tomato"],
+    safetyWarnings: ["Wear gloves and mask"],
+  });
+  assert.equal(allowed.valid, true);
+
+  const seed = validateChemicalSafetyMetadata({ category: "seeds" });
+  assert.equal(seed.valid, true);
+});
+
+runTest("Filters agri-input products by crop, brand, category, serviceable PIN code, and verification", () => {
+  const prods = [
+    {
+      id: "p1", storeId: "s1", storeName: "Kisan Kendra", storeVerified: true,
+      serviceablePincodes: ["422001"], category: "seeds", brand: "Mahyco",
+      name: "Abhinav F1 Tomato Seed", packSize: "10g", unitPriceINR: 350, stockQty: 20,
+      cropsSupported: ["Tomato"], permittedUses: [], safetyWarnings: [], createdAt: "",
+    },
+  ];
+  assert.equal(filterInputProducts(prods, { query: "tomato", pincode: "422001", verifiedOnly: true }).length, 1);
+  assert.equal(filterInputProducts(prods, { pincode: "999999" }).length, 0);
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");

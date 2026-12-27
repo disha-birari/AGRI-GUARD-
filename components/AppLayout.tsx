@@ -56,6 +56,7 @@ const FARMER_GROUPS: NavGroup[] = [
     items: [
       { label: "Mandi-Pro",          path: "/app/markets",       icon: IndianRupee },
       { label: "B2B Marketplace",    path: "/marketplace",       icon: ShoppingBag },
+      { label: "Agri-Inputs Store",  path: "/inputs",            icon: ShoppingBag },
       { label: "Kisan-to-Kitchen",   path: "/app/direct",        icon: ShoppingBag },
       { label: "Glut Early Warning", path: "/app/glut-forecast", icon: TrendingDown },
     ],
