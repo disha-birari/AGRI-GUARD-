@@ -1043,6 +1043,27 @@ runTest("Aggregates 10 farmers x 500 kg onions into 5,000 kg and splits net payo
 });
 
 // ─────────────────────────────────────────────────────────────
+// 29. MODULE L — LOGISTICS COST & WEIGHT DISCREPANCY
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 29: Module L Logistics & Delivery");
+
+import { estimateTransportCost, computeWeightDiscrepancy } from "../lib/logistics.ts";
+
+runTest("Estimates vehicle-specific transport costs and flags >2% weight discrepancy", () => {
+  const mini = estimateTransportCost(100, "mini_truck", 350);
+  const reefer = estimateTransportCost(100, "reefer", 350);
+  assert.equal(mini, 2550);
+  assert.ok(reefer > mini, "Reefer truck must cost more than mini truck");
+
+  const ok = computeWeightDiscrepancy(1000, 990);
+  assert.equal(ok.hasDiscrepancy, false);
+
+  const bad = computeWeightDiscrepancy(1000, 940);
+  assert.equal(bad.hasDiscrepancy, true);
+  assert.equal(bad.diffKg, 60);
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");
