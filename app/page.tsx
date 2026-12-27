@@ -186,20 +186,22 @@ export default function Landing() {
             </span>
           </button>
 
-          <nav className="hidden md:flex" style={{ gap: 28, alignItems: "center" }}>
+          <nav className="hidden lg:flex" style={{ gap: 22, alignItems: "center" }}>
             {[
-              { label: "Capabilities", href: "#capabilities" },
-              { label: "Workflow", href: "#workflow" },
-              { label: "Marketplace", href: "#marketplace" },
-              { label: "Portals", href: "#portals" },
+              { label: "Marketplace", href: "/marketplace" },
+              { label: "Crop Doctor", href: "/crop-doctor" },
+              { label: "Mandi Prices", href: "/mandi-prices" },
+              { label: "Services", href: "/services" },
+              { label: "About", href: "/about" },
+              { label: "Help", href: "/help" },
             ].map((item) => (
-              <a
+              <button
                 key={item.href}
-                href={item.href}
-                style={{ fontFamily: MRP, fontWeight: 600, fontSize: 14, color: d.textSub, textDecoration: "none", transition: "color 0.15s" }}
+                onClick={() => router.push(item.href)}
+                style={{ background: "transparent", border: "none", cursor: "pointer", padding: 0, fontFamily: MRP, fontWeight: 600, fontSize: 14, color: d.textSub }}
               >
                 {item.label}
-              </a>
+              </button>
             ))}
           </nav>
 
@@ -230,7 +232,7 @@ export default function Landing() {
               className="hidden md:inline-flex"
               style={{
                 padding: "8px 18px", borderRadius: 8, border: "none",
-                background: primaryBtn, color: primaryText, fontFamily: PJS, fontWeight: 700, fontSize: 13.5, cursor: "pointer",
+                background: d.accent, color: "#ffffff", fontFamily: PJS, fontWeight: 700, fontSize: 13.5, cursor: "pointer",
                 alignItems: "center", gap: 6,
               }}
             >
@@ -608,6 +610,41 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* Testimonials */}
+      <section style={{ maxWidth: 1240, margin: "0 auto", padding: "0 24px 80px" }}>
+        <div style={{ marginBottom: 28 }}>
+          <p style={{ fontFamily: MRP, fontWeight: 700, fontSize: 11.5, color: primaryBtn, letterSpacing: "0.08em", textTransform: "uppercase", margin: "0 0 8px" }}>
+            Early Pilot Feedback
+          </p>
+          <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: "clamp(24px, 3vw, 32px)", letterSpacing: "-0.025em", color: d.text, margin: 0 }}>
+            Trusted by growers, FPOs, and commercial buyers.
+          </h2>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 }}>
+          {[
+            {
+              quote: "Combining 500 kg onion lots across our FPO members into a single 5-tonne wholesale listing gave us direct buyer quotes in two days.",
+              author: "FPO Manager · Nashik Cluster",
+            },
+            {
+              quote: "Seeing the exact mandi transport, loading, and commission deductions side-by-side before dispatching saved us from selling at a loss.",
+              author: "Vegetable Grower · Pune District",
+            },
+            {
+              quote: "Verified grower profiles and clear quality grades let our procurement team post bulk RFQs with confidence.",
+              author: "Wholesale Buyer · Navi Mumbai APMC",
+            },
+          ].map(t => (
+            <div key={t.author} style={{ padding: 22, borderRadius: 12, border: `1px solid ${d.border}`, background: d.card }}>
+              <p style={{ fontFamily: MRP, fontSize: 14, color: d.textSub, lineHeight: 1.65, margin: "0 0 14px" }}>
+                &ldquo;{t.quote}&rdquo;
+              </p>
+              <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 12.5, color: primaryBtn, margin: 0 }}>{t.author}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* Editorial Footer */}
       <footer style={{ borderTop: `1px solid ${d.border}`, background: d.card, padding: "40px 24px" }}>
         <div style={{ maxWidth: 1240, margin: "0 auto", display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 20 }}>
@@ -620,10 +657,15 @@ export default function Landing() {
               Precision Agronomy & Market Intelligence
             </span>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 18 }}>
+            <button onClick={() => router.push("/about")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>About</button>
+            <button onClick={() => router.push("/marketplace")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>Marketplace</button>
+            <button onClick={() => router.push("/crop-doctor")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>Crop Doctor</button>
+            <button onClick={() => router.push("/mandi-prices")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>Mandi Prices</button>
+            <button onClick={() => router.push("/services")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>Services</button>
+            <button onClick={() => router.push("/help")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>Help</button>
             <button onClick={() => router.push("/login")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>Sign in</button>
-            <button onClick={() => router.push("/signup")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 600, color: d.textSub }}>Create account</button>
-            <span style={{ fontFamily: MRP, fontSize: 12.5, color: d.textMuted }}>© {new Date().getFullYear()} AgriGuard</span>
+            <button onClick={() => router.push("/signup")} style={{ background: "transparent", border: "none", cursor: "pointer", fontFamily: MRP, fontSize: 13, fontWeight: 700, color: d.accent }}>Create account</button>
           </div>
         </div>
       </footer>
