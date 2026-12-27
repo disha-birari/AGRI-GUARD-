@@ -108,10 +108,11 @@ const ADMIN_GROUPS: NavGroup[] = [
   {
     title: "Operations",
     items: [
-      { label: "Dashboard",     path: "/admin/dashboard?section=overview",  icon: LayoutDashboard },
-      { label: "Verifications", path: "/admin/verifications",               icon: ShieldCheck },
-      { label: "Users",         path: "/admin/dashboard?section=users",     icon: Users },
-      { label: "Analytics",     path: "/admin/dashboard?section=analytics", icon: Settings },
+      { label: "Dashboard",      path: "/admin/dashboard?section=overview",  icon: LayoutDashboard },
+      { label: "Operations Hub", path: "/admin/operations",                  icon: ShieldCheck },
+      { label: "Verifications",  path: "/admin/verifications",               icon: ShieldCheck },
+      { label: "Users",          path: "/admin/dashboard?section=users",     icon: Users },
+      { label: "Analytics",      path: "/admin/dashboard?section=analytics", icon: Settings },
     ],
   },
 ];
