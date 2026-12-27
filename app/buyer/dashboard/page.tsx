@@ -4,7 +4,7 @@ import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
   ShoppingBag, FileText, Handshake, IndianRupee, CheckCircle2,
-  Send, Download, Plus, PackageCheck, Building2
+  Send, Download, Plus, PackageCheck, Building2, Search, Bookmark
 } from "lucide-react";
 import { useAuth, useTheme } from "@/lib/context";
 import { PJS, MRP, shadow } from "@/lib/ds";
@@ -12,7 +12,7 @@ import { downloadPdfDocument } from "@/lib/pdf-builder";
 import { BUYER_PROFILES, type BuyerType, type TradeEnquiry, type TradeContract, type TradeSettlement } from "@/lib/trade-engine";
 import { toast } from "sonner";
 
-type BuyerTab = "marketplace" | "rfqs" | "contracts" | "settlements";
+type BuyerTab = "marketplace" | "saved" | "rfqs" | "quotes" | "contracts" | "tracking" | "settlements" | "reviews";
 
 function BuyerDashboardInner() {
   const { d, isDark } = useTheme();
@@ -22,7 +22,27 @@ function BuyerDashboardInner() {
 
   const rawTab = searchParams.get("tab");
   const activeTab: BuyerTab =
-    rawTab === "rfqs" || rawTab === "contracts" || rawTab === "settlements" ? rawTab : "marketplace";
+    rawTab === "saved" || rawTab === "rfqs" || rawTab === "quotes" || rawTab === "contracts" || rawTab === "tracking" || rawTab === "settlements" || rawTab === "reviews"
+      ? rawTab
+      : "marketplace";
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [savedIds, setSavedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("agriguard_saved_batches");
+      if (raw) setSavedIds(JSON.parse(raw));
+    } catch {}
+  }, []);
+
+  const toggleSaved = (id: string) => {
+    setSavedIds(prev => {
+      const next = prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id];
+      try { window.localStorage.setItem("agriguard_saved_batches", JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
 
   const [buyerType, setBuyerType] = useState<BuyerType>(user?.buyerType || "Wholesaler");
   const [batches, setBatches] = useState<any[]>([]);
@@ -254,6 +274,25 @@ function BuyerDashboardInner() {
         </div>
       </div>
 
+      {/* Prominent Search Bar FIRST — find produce without jargon */}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 18 }}>
+        <div style={{ position: "relative", flex: 1, minWidth: 240 }}>
+          <Search size={16} color={d.textMuted} style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)" }} />
+          <input
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            placeholder="Search produce by crop, variety, district, or grower..."
+            style={{ width: "100%", padding: "12px 14px 12px 40px", borderRadius: 10, border: `1px solid ${d.border}`, background: d.card, color: d.text, fontFamily: MRP, fontSize: 14, outline: "none", boxSizing: "border-box" }}
+          />
+        </div>
+        <button
+          onClick={() => openEnquiryModal()}
+          style={{ padding: "12px 18px", borderRadius: 10, border: "none", background: d.accent, color: "#fff", fontFamily: PJS, fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}
+        >
+          Request Custom Quote
+        </button>
+      </div>
+
       {/* Active Buyer Channel Context */}
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 10, background: d.bgAlt, border: `1px solid ${d.border}`, marginBottom: 18 }}>
         <p style={{ fontFamily: MRP, fontSize: 12.5, color: d.textSub, margin: 0 }}>
@@ -307,54 +346,111 @@ function BuyerDashboardInner() {
         ))}
       </div>
 
-      {/* TAB 1: Marketplace */}
-      {activeTab === "marketplace" && (
-        batches.length === 0 && !loading ? (
-          <div style={{ padding: "40px 24px", borderRadius: 12, background: d.card, border: `1px solid ${d.border}`, textAlign: "center" }}>
-            <ShoppingBag size={28} color={d.textMuted} style={{ margin: "0 auto 10px" }} />
-            <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 16, color: d.text, margin: "0 0 6px" }}>
-              No harvest batches listed yet
-            </p>
-            <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: "0 0 18px" }}>
-              Post a direct crop enquiry (RFQ) to receive quotations from registered growers.
-            </p>
-            <button onClick={() => openEnquiryModal()} style={{ padding: "10px 18px", borderRadius: 8, background: primaryBtn, color: primaryText, border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
-              + Post Open Crop Enquiry
-            </button>
-          </div>
-        ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14 }}>
-            {batches.map(b => (
-              <div key={b.id} style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 12, padding: 18, boxShadow: shadow(isDark, 1), display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 14 }}>
-                <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
-                    <div>
-                      <h3 style={{ fontFamily: PJS, fontWeight: 700, fontSize: 16, color: d.text, margin: 0 }}>{b.crop}</h3>
-                      <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>{b.variety} · {b.bioCertification}</p>
-                    </div>
-                    <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 17, color: primaryBtn }}>₹{b.farmerPricePerKg}/kg</span>
-                  </div>
-                  <p style={{ fontFamily: MRP, fontSize: 12.5, color: d.textSub, margin: "0 0 6px" }}>
-                    Grower: <strong>{b.farmerName}</strong> {b.farmerDistrict ? `· ${b.farmerDistrict}` : ""}
-                  </p>
-                  <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>
-                    Available: {b.availableKg} kg · Harvest: {b.harvestSchedule}
-                  </p>
-                </div>
-                <button
-                  onClick={() => openEnquiryModal(b)}
-                  style={{ width: "100%", padding: "10px", borderRadius: 8, background: primaryBtn, color: primaryText, border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 13, cursor: "pointer" }}
-                >
-                  Send Trade Enquiry / Quote Request
+      {/* TAB 1: Marketplace / Overview (Recommended Produce -> Recent Quotations -> Open Orders) */}
+      {(activeTab === "marketplace" || activeTab === "saved") && (() => {
+        const visibleBatches = batches.filter(b => {
+          if (activeTab === "saved" && !savedIds.includes(b.id)) return false;
+          if (!searchQuery.trim()) return true;
+          const q = searchQuery.toLowerCase();
+          return `${b.crop} ${b.variety} ${b.farmerName} ${b.farmerDistrict || ""}`.toLowerCase().includes(q);
+        });
+        return (
+          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+            {visibleBatches.length === 0 && !loading ? (
+              <div style={{ padding: "40px 24px", borderRadius: 12, background: d.card, border: `1px solid ${d.border}`, textAlign: "center" }}>
+                <ShoppingBag size={28} color={d.textMuted} style={{ margin: "0 auto 10px" }} />
+                <p style={{ fontFamily: PJS, fontWeight: 700, fontSize: 16, color: d.text, margin: "0 0 6px" }}>
+                  {activeTab === "saved" ? "No saved produce listings yet" : "No matching harvest batches"}
+                </p>
+                <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: "0 0 18px" }}>
+                  Post a direct crop enquiry (RFQ) to receive quotations from registered growers.
+                </p>
+                <button onClick={() => openEnquiryModal()} style={{ padding: "10px 18px", borderRadius: 8, background: primaryBtn, color: primaryText, border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                  + Post Open Crop Enquiry
                 </button>
               </div>
-            ))}
+            ) : (
+              <div>
+                <h2 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 16, color: d.text, margin: "0 0 12px" }}>
+                  {activeTab === "saved" ? `Saved Listings (${visibleBatches.length})` : `Recommended Produce (${visibleBatches.length})`}
+                </h2>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14 }}>
+                  {visibleBatches.map(b => {
+                    const isSaved = savedIds.includes(b.id);
+                    return (
+                      <div key={b.id} style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 12, padding: 18, boxShadow: shadow(isDark, 1), display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 14 }}>
+                        <div>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
+                            <div>
+                              <h3 style={{ fontFamily: PJS, fontWeight: 700, fontSize: 16, color: d.text, margin: 0 }}>{b.crop}</h3>
+                              <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>{b.variety} · {b.bioCertification}</p>
+                            </div>
+                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                              <span style={{ fontFamily: PJS, fontWeight: 800, fontSize: 17, color: primaryBtn }}>₹{b.farmerPricePerKg}/kg</span>
+                              <button onClick={() => toggleSaved(b.id)} aria-label="Save listing" style={{ background: "transparent", border: "none", cursor: "pointer", color: isSaved ? d.accent : d.textMuted, padding: 2 }}>
+                                <Bookmark size={16} />
+                              </button>
+                            </div>
+                          </div>
+                          <p style={{ fontFamily: MRP, fontSize: 12.5, color: d.textSub, margin: "0 0 6px" }}>
+                            Grower: <strong>{b.farmerName}</strong> {b.farmerDistrict ? `· ${b.farmerDistrict}` : ""}
+                          </p>
+                          <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: 0 }}>
+                            Available: {b.availableKg} kg · Harvest: {b.harvestSchedule}
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => openEnquiryModal(b)}
+                          style={{ width: "100%", padding: "10px", borderRadius: 8, background: primaryBtn, color: primaryText, border: "none", fontFamily: PJS, fontWeight: 700, fontSize: 13, cursor: "pointer" }}
+                        >
+                          Send Enquiry / Request Quote
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Recent Quotations & Open Orders Snapshot */}
+            {activeTab === "marketplace" && (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 14 }}>
+                <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 12, padding: 18 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                    <h3 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 15, color: d.text, margin: 0 }}>Recent Quotations ({enquiries.length})</h3>
+                    <button onClick={() => router.replace("/buyer/dashboard?tab=rfqs")} style={{ background: "transparent", border: "none", color: primaryBtn, fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>View all →</button>
+                  </div>
+                  {enquiries.length === 0 ? (
+                    <p style={{ fontFamily: MRP, fontSize: 12.5, color: d.textMuted, margin: 0 }}>No quotations yet.</p>
+                  ) : enquiries.slice(0, 3).map(e => (
+                    <div key={e.id} style={{ padding: "8px 0", borderTop: `1px solid ${d.border}`, display: "flex", justifyContent: "space-between", fontSize: 12.5, fontFamily: MRP }}>
+                      <span>{e.crop} ({e.quantityKg} kg)</span>
+                      <strong style={{ color: primaryBtn }}>{e.quotedPricePerKg ? `₹${e.quotedPricePerKg}/kg` : e.status}</strong>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 12, padding: 18 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                    <h3 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 15, color: d.text, margin: 0 }}>Open Orders ({contracts.length})</h3>
+                    <button onClick={() => router.replace("/buyer/dashboard?tab=contracts")} style={{ background: "transparent", border: "none", color: primaryBtn, fontFamily: PJS, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>View all →</button>
+                  </div>
+                  {contracts.length === 0 ? (
+                    <p style={{ fontFamily: MRP, fontSize: 12.5, color: d.textMuted, margin: 0 }}>No open orders yet.</p>
+                  ) : contracts.slice(0, 3).map(c => (
+                    <div key={c.id} style={{ padding: "8px 0", borderTop: `1px solid ${d.border}`, display: "flex", justifyContent: "space-between", fontSize: 12.5, fontFamily: MRP }}>
+                      <span>{c.crop} · ₹{c.totalValueINR.toLocaleString("en-IN")}</span>
+                      <strong style={{ color: d.accent }}>{c.orderStatus}</strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-        )
-      )}
+        );
+      })()}
 
       {/* TAB 2: Enquiries & Negotiations */}
-      {activeTab === "rfqs" && (
+      {(activeTab === "rfqs" || activeTab === "quotes") && (
         enquiries.length === 0 ? (
           <div style={{ padding: 36, borderRadius: 12, background: d.card, border: `1px solid ${d.border}`, textAlign: "center" }}>
             <p style={{ fontFamily: MRP, fontSize: 13.5, color: d.textMuted, margin: 0 }}>
@@ -438,8 +534,8 @@ function BuyerDashboardInner() {
         )
       )}
 
-      {/* TAB 3: Contracts & Orders */}
-      {activeTab === "contracts" && (
+      {/* TAB 3: Contracts, Orders & Delivery Tracking */}
+      {(activeTab === "contracts" || activeTab === "tracking" || activeTab === "reviews") && (
         contracts.length === 0 ? (
           <div style={{ padding: 36, borderRadius: 12, background: d.card, border: `1px solid ${d.border}`, textAlign: "center" }}>
             <p style={{ fontFamily: MRP, fontSize: 13.5, color: d.textMuted, margin: 0 }}>
