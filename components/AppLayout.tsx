@@ -62,7 +62,8 @@ const FARMER_GROUPS: NavGroup[] = [
   {
     title: "Account",
     items: [
-      { label: "My Profile", path: "/app/profile", icon: User },
+      { label: "Verification", path: "/app/verification", icon: ShieldCheck },
+      { label: "My Profile",   path: "/app/profile",      icon: User },
     ],
   },
 ];
@@ -81,6 +82,7 @@ const BUYER_GROUPS: NavGroup[] = [
   {
     title: "Account",
     items: [
+      { label: "Verification",    path: "/app/verification",  icon: ShieldCheck },
       { label: "Community Radar", path: "/app/notifications", icon: Bell },
       { label: "My Profile",      path: "/app/profile",       icon: User },
     ],
@@ -102,9 +104,10 @@ const ADMIN_GROUPS: NavGroup[] = [
   {
     title: "Operations",
     items: [
-      { label: "Dashboard", path: "/admin/dashboard?section=overview",  icon: LayoutDashboard },
-      { label: "Users",     path: "/admin/dashboard?section=users",     icon: Users },
-      { label: "Analytics", path: "/admin/dashboard?section=analytics", icon: Settings },
+      { label: "Dashboard",     path: "/admin/dashboard?section=overview",  icon: LayoutDashboard },
+      { label: "Verifications", path: "/admin/verifications",               icon: ShieldCheck },
+      { label: "Users",         path: "/admin/dashboard?section=users",     icon: Users },
+      { label: "Analytics",     path: "/admin/dashboard?section=analytics", icon: Settings },
     ],
   },
 ];

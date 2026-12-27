@@ -346,6 +346,9 @@ export default function Login() {
               ← Back to home
             </button>
             <p style={{ fontFamily: MRP, fontSize: 12.5, color: d.textMuted, margin: 0 }}>
+              <button onClick={() => router.push("/forgot-password")} style={{ background: "transparent", border: "none", cursor: "pointer", color: d.textSub, fontFamily: MRP, fontSize: 12.5, marginRight: 10 }}>
+                Forgot password?
+              </button>
               New here?{" "}
               <button onClick={() => router.push("/signup")} style={{ background: "transparent", border: "none", cursor: "pointer", color: primaryBtn, fontFamily: PJS, fontWeight: 700, fontSize: 12.5 }}>
                 Create account

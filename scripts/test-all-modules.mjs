@@ -668,6 +668,67 @@ runTest("BUYER_PROFILES covers all commercial buyer roles and TRADE_STAGES cover
 });
 
 // ─────────────────────────────────────────────────────────────
+// 21. MODULE A — IDENTITY, VERIFICATION BADGES & ACTION GATING
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ MODULE 21: Identity, Multi-Role Verification & Expiry Reminders");
+
+import {
+  normalizeIndianPhone,
+  isValidGstin,
+  computeVerificationBadges,
+  computeProfileCompletion,
+  getExpiringDocuments,
+  canPerformSensitiveAction,
+} from "../lib/identity.ts";
+
+runTest("Validates Indian mobile numbers and GSTIN format accurately", () => {
+  assert.equal(normalizeIndianPhone("98765 43210"), "+919876543210");
+  assert.equal(normalizeIndianPhone("+919876543210"), "+919876543210");
+  assert.equal(normalizeIndianPhone("12345"), null);
+  assert.equal(isValidGstin("27AAPFU0939F1ZV"), true);
+  assert.equal(isValidGstin("INVALID123"), false);
+});
+
+runTest("Computes verification badges, expiry reminders, profile completion, and sensitive-action gates", () => {
+  const now = Date.now();
+  const docs = [
+    {
+      id: "d1",
+      userId: "u1",
+      roleScope: "buyer",
+      docType: "GSTIN",
+      fileName: "gst.pdf",
+      storageBucket: "verification-docs",
+      storagePath: "u1/gst.pdf",
+      status: "approved",
+      expiresAt: new Date(now + 10 * 86400000).toISOString().slice(0, 10),
+      createdAt: new Date(now).toISOString(),
+    },
+  ];
+  const badges = computeVerificationBadges(true, docs);
+  assert.equal(badges.phoneVerified, true);
+  assert.equal(badges.businessVerified, true);
+  assert.equal(badges.expertVerified, false);
+
+  assert.equal(canPerformSensitiveAction("place_large_order", badges).allowed, true);
+  assert.equal(canPerformSensitiveAction("provide_expert_advice", badges).allowed, false);
+
+  const expiring = getExpiringDocuments(docs, 30, now);
+  assert.equal(expiring.length, 1);
+
+  const comp = computeProfileCompletion({
+    roles: ["farmer", "buyer"],
+    name: "Ramesh",
+    phone: "9876543210",
+    phoneVerified: true,
+    state: "Maharashtra",
+    district: "Nashik",
+    docsSubmitted: 1,
+  });
+  assert.ok(comp.percent > 40 && comp.percent < 100);
+});
+
+// ─────────────────────────────────────────────────────────────
 // SUMMARY
 // ─────────────────────────────────────────────────────────────
 console.log("\n=======================================================");
