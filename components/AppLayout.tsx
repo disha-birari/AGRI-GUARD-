@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, type ElementType, type ReactNode } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { useState, useEffect, Suspense, type ElementType, type ReactNode } from "react";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import {
   LayoutDashboard, Camera, CloudRain, IndianRupee,
   History, Bell, User, LogOut, Menu, X, Sun, Moon,
@@ -183,7 +183,7 @@ const ADMIN_GROUPS: NavGroup[] = [
 
 const LANGS: UILang[] = ["English", "हिंदी", "தமிழ்", "తెలుగు", "मराठी"];
 
-export default function AppLayout({
+function AppLayoutInner({
   children,
   allowedRoles,
 }: {
@@ -194,6 +194,7 @@ export default function AppLayout({
   const { isDark, toggle, d, uiLang, setUiLang, t } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
 
@@ -229,11 +230,32 @@ export default function AppLayout({
     user.role === "buyer"  ? BUYER_GROUPS  :
     user.role === "seller" ? SELLER_GROUPS : FARMER_GROUPS;
 
+  const isItemActive = (itemPath: string) => {
+    const [base, queryStr] = itemPath.split("?");
+    if (queryStr) {
+      if (pathname !== base) return false;
+      const itemParams = new URLSearchParams(queryStr);
+      for (const [k, v] of itemParams.entries()) {
+        if (searchParams.get(k) !== v) return false;
+      }
+      return true;
+    }
+    const activeTab = searchParams.get("tab") || searchParams.get("view") || searchParams.get("section");
+    if (pathname === base) {
+      return !activeTab || activeTab === "overview";
+    }
+    const isDashboardRoot =
+      base === "/app/dashboard" ||
+      base === "/buyer/dashboard" ||
+      base === "/seller/dashboard" ||
+      base === "/expert/dashboard" ||
+      base === "/admin/dashboard" ||
+      base === "/admin/operations";
+    return !isDashboardRoot && pathname.startsWith(base);
+  };
+
   const allItems = groups.flatMap(g => g.items);
-  const currentNavItem = allItems.find(item => {
-    const base = item.path.split("?")[0];
-    return pathname === base || (base !== "/app/dashboard" && base !== "/expert/dashboard" && base !== "/admin/dashboard" && pathname.startsWith(base));
-  });
+  const currentNavItem = allItems.find(item => isItemActive(item.path));
   const currentTitle = currentNavItem ? t(currentNavItem.label) : "AgriGuard";
 
   const handleLogout = () => {
@@ -274,8 +296,7 @@ export default function AppLayout({
               {group.title}
             </p>
             {group.items.map((item) => {
-              const itemBasePath = item.path.split("?")[0];
-              const active = pathname === itemBasePath || (itemBasePath !== "/app/dashboard" && itemBasePath !== "/expert/dashboard" && itemBasePath !== "/admin/dashboard" && pathname.startsWith(itemBasePath));
+              const active = isItemActive(item.path);
               return (
                 <button
                   key={item.path + item.label}
@@ -466,5 +487,19 @@ export default function AppLayout({
         </main>
       </div>
     </div>
+  );
+}
+
+export default function AppLayout({
+  children,
+  allowedRoles,
+}: {
+  children: ReactNode;
+  allowedRoles?: Role[];
+}) {
+  return (
+    <Suspense fallback={<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14 }}>Loading AgriGuard workspace…</div>}>
+      <AppLayoutInner allowedRoles={allowedRoles}>{children}</AppLayoutInner>
+    </Suspense>
   );
 }

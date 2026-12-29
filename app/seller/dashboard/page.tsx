@@ -286,19 +286,31 @@ function SellerDashboardInner() {
       {/* KPI Strip */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 14, marginBottom: 22 }}>
         {[
-          { label: "Catalog Products", value: String(myProducts.length), sub: "Active input SKUs", icon: Package, color: d.primary },
-          { label: "Low Stock Alerts", value: String(lowStockCount), sub: "5 units or fewer", icon: AlertTriangle, color: lowStockCount > 0 ? d.accent : d.textMuted },
-          { label: "Open Orders", value: String(openOrders.length), sub: "Awaiting dispatch/delivery", icon: PackageCheck, color: "#0f766e" },
-          { label: "Verified Settlements", value: `₹${totalRevenue.toLocaleString("en-IN")}`, sub: "Webhook-verified payments only", icon: IndianRupee, color: d.primary },
+          { label: "Catalog Products", value: String(myProducts.length), sub: "Active input SKUs", icon: Package, color: d.primary, tab: "inventory" as SellerTab },
+          { label: "Low Stock Alerts", value: String(lowStockCount), sub: "5 units or fewer", icon: AlertTriangle, color: lowStockCount > 0 ? d.accent : d.textMuted, tab: "inventory" as SellerTab },
+          { label: "Open Orders", value: String(openOrders.length), sub: "Awaiting dispatch/delivery", icon: PackageCheck, color: "#0f766e", tab: "orders" as SellerTab },
+          { label: "Verified Settlements", value: `₹${totalRevenue.toLocaleString("en-IN")}`, sub: "Webhook-verified payments only", icon: IndianRupee, color: d.primary, tab: "payments" as SellerTab },
         ].map((kpi) => (
-          <div key={kpi.label} style={cardStyle}>
+          <button
+            key={kpi.label}
+            type="button"
+            onClick={() => setTab(kpi.tab)}
+            style={{
+              ...cardStyle,
+              cursor: "pointer",
+              textAlign: "left",
+              transition: "border-color 0.15s, transform 0.15s",
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.borderColor = kpi.color; e.currentTarget.style.transform = "translateY(-1px)"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.borderColor = d.border; e.currentTarget.style.transform = "translateY(0)"; }}
+          >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
               <span style={{ fontFamily: MRP, fontSize: 12, fontWeight: 600, color: d.textMuted }}>{kpi.label}</span>
               <kpi.icon size={16} color={kpi.color} />
             </div>
             <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 24, color: d.text, margin: "0 0 2px" }}>{kpi.value}</p>
             <p style={{ fontFamily: MRP, fontSize: 11.5, color: d.textMuted, margin: 0 }}>{kpi.sub}</p>
-          </div>
+          </button>
         ))}
       </div>
 

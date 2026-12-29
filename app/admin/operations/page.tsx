@@ -188,23 +188,30 @@ function AdminOperationsInner() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))", gap: 12, marginBottom: 22 }}>
         {[
           { label: "Verification Queue", val: pendingDocs, icon: ShieldCheck, col: "#b45309", path: "/admin/verifications" },
-          { label: "Produce Listings", val: listingsCount, icon: ShoppingBag, col: "#166534", path: "/marketplace" },
-          { label: "Orders / Payments", val: `${ordersCount} / ${paymentsCount}`, icon: IndianRupee, col: "#0f766e", path: undefined },
-          { label: "Disputes Open", val: disputesCount, icon: AlertTriangle, col: disputesCount > 0 ? "#b91c1c" : "#15803d", path: undefined },
-          { label: "Unresolved Consults", val: unresolvedCases, icon: Activity, col: "#c2410c", path: "/expert/dashboard" },
-          { label: "Market Data Feed", val: marketStatus, icon: Activity, col: marketStatus.includes("Live") ? "#15803d" : "#b45309", path: undefined },
+          { label: "Produce Listings", val: listingsCount, icon: ShoppingBag, col: "#166534", path: "/admin/operations?tab=listings" },
+          { label: "Orders / Payments", val: `${ordersCount} / ${paymentsCount}`, icon: IndianRupee, col: "#0f766e", path: "/admin/operations?tab=orders" },
+          { label: "Disputes Open", val: disputesCount, icon: AlertTriangle, col: disputesCount > 0 ? "#b91c1c" : "#15803d", path: "/admin/operations?tab=disputes" },
+          { label: "Unresolved Consults", val: unresolvedCases, icon: Activity, col: "#c2410c", path: "/admin/operations?tab=experts" },
+          { label: "Market Data Feed", val: marketStatus, icon: Activity, col: marketStatus.includes("Live") ? "#15803d" : "#b45309", path: "/admin/operations?tab=market-data" },
         ].map(k => (
-          <div
+          <button
             key={k.label}
-            onClick={() => k.path && router.push(k.path)}
-            style={{ background: d.card, border: `1px solid ${d.border}`, borderRadius: 12, padding: 16, boxShadow: shadow(isDark, 1), cursor: k.path ? "pointer" : "default" }}
+            type="button"
+            onClick={() => router.push(k.path)}
+            style={{
+              background: d.card, border: `1px solid ${d.border}`, borderRadius: 12, padding: 16,
+              boxShadow: shadow(isDark, 1), cursor: "pointer", textAlign: "left",
+              transition: "border-color 0.15s, transform 0.15s",
+            }}
+            onMouseEnter={e => { e.currentTarget.style.borderColor = k.col; e.currentTarget.style.transform = "translateY(-1px)"; }}
+            onMouseLeave={e => { e.currentTarget.style.borderColor = d.border; e.currentTarget.style.transform = "translateY(0)"; }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <span style={{ fontFamily: MRP, fontSize: 11.5, color: d.textMuted, fontWeight: 600 }}>{k.label}</span>
               <k.icon size={15} color={k.col} />
             </div>
             <p style={{ fontFamily: PJS, fontWeight: 800, fontSize: 19, color: d.text, margin: 0 }}>{k.val}</p>
-          </div>
+          </button>
         ))}
       </div>
 
