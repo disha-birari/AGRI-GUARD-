@@ -1,6 +1,9 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { requireServerAuth } from "@/lib/server-auth";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = await requireServerAuth(req, ["admin"]);
+  if (!auth.ok) return auth.response;
   const services = [
     { name: "Supabase Auth & Postgres", configured: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) },
     { name: "Gemini Vision / LLM", configured: Boolean(process.env.GEMINI_API_KEY) },

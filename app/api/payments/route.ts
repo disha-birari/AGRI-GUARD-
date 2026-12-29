@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { computePaymentSplit, verifyWebhookSignature, type PaymentTerm } from "@/lib/payments";
+import { requireServerAuth } from "@/lib/server-auth";
 
 interface PaymentRecord {
   id: string;
@@ -41,7 +42,9 @@ function logEvent(e: Omit<FinancialEvent, "id" | "createdAt">) {
   });
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = await requireServerAuth(req);
+  if (!auth.ok) return auth.response;
   return NextResponse.json({
     payments: paymentsStore,
     invoices: invoicesStore,
@@ -59,6 +62,8 @@ export async function POST(req: NextRequest) {
     const nowIso = new Date().toISOString();
 
     if (action === "create_payment_order") {
+      const auth = await requireServerAuth(req);
+      if (!auth.ok) return auth.response;
       const idempotencyKey = String(body.idempotencyKey || "").trim();
       if (!idempotencyKey) {
         return NextResponse.json({ error: "idempotencyKey is required." }, { status: 400 });
@@ -76,7 +81,7 @@ export async function POST(req: NextRequest) {
       const payment: PaymentRecord = {
         id: `PAY-${Date.now().toString().slice(-6)}`,
         orderId: String(body.orderId || "ORD-UNKNOWN"),
-        payerId: String(body.payerId || "buyer-guest"),
+        payerId: auth.user.mode === "supabase" ? auth.user.id : String(body.payerId || auth.user.id),
         payeeId: String(body.payeeId || "seller-guest"),
         idempotencyKey,
         provider: process.env.RAZORPAY_KEY_ID ? "razorpay" : process.env.CASHFREE_APP_ID ? "cashfree" : "sandbox",
