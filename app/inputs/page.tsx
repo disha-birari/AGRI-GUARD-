@@ -254,7 +254,14 @@ export default function AgriInputsPage() {
                   <p style={{ fontFamily: MRP, fontSize: 13, color: d.textMuted, margin: 0 }}>Open the Seller Store Desk tab to add verified seeds, fertilisers, equipment, or crop-protection products.</p>
                 </div>
               ) : products.map(p => (
-                <div key={p.id} onClick={() => setSelected(p)} style={{ background: d.card, border: `1.5px solid ${selected?.id === p.id ? primaryBtn : d.border}`, borderRadius: 12, padding: 16, cursor: "pointer" }}>
+                <div
+                  key={p.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelected(p)}
+                  onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelected(p); } }}
+                  style={{ background: d.card, border: `1.5px solid ${selected?.id === p.id ? primaryBtn : d.border}`, borderRadius: 12, padding: 16, cursor: "pointer" }}
+                >
                   <span style={{ fontFamily: MRP, fontWeight: 700, fontSize: 10.5, color: primaryBtn, textTransform: "uppercase" }}>{p.category.replace(/_/g, " ")}</span>
                   <h3 style={{ fontFamily: PJS, fontWeight: 800, fontSize: 15.5, color: d.text, margin: "3px 0" }}>{p.name}</h3>
                   <p style={{ fontFamily: MRP, fontSize: 12, color: d.textMuted, margin: "0 0 10px" }}>{p.brand} · {p.packSize} · Stock: {p.stockQty}</p>
