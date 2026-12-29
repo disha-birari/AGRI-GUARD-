@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { agriOCREngine } from "@/lib/ocr-engine";
 import { cleanJsonResponse, generateGeminiContent, resolveImageData } from "@/lib/gemini";
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, { scope: "ocr", limit: 15, windowMs: 60_000 });
+  if (limited) return limited;
   try {
     const body = await req.json();
     const mode = body.mode === "soil_card" ? "soil_card" : "pesticide";

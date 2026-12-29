@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { foliarMLClassifier } from "@/lib/ml-classifier";
 import { cleanJsonResponse, generateGeminiContent, resolveImageData } from "@/lib/gemini";
 
@@ -25,6 +26,8 @@ function buildNonLeafResponse(cropHint: string, mlFeatures: any, source: string)
 }
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, { scope: "scan", limit: 15, windowMs: 60_000 });
+  if (limited) return limited;
   let cropHint = "Crop";
   let mlFeatures: any = null;
   let hasPixelMetrics = false;

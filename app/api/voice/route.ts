@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { ragEngine } from "@/lib/rag-engine";
 import { nlpEngine } from "@/lib/nlp-engine";
 import { generateGeminiContent } from "@/lib/gemini";
@@ -12,6 +13,8 @@ import {
 } from "@/lib/agronomy-safety";
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, { scope: "voice", limit: 20, windowMs: 60_000 });
+  if (limited) return limited;
   let language = "Marathi";
   let nlpMeta: {
     intent?: string;

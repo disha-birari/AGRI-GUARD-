@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeIndianPhone } from "@/lib/identity";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 // In-memory OTP store (TTL 5 minutes). In production, use Supabase Auth SMS / MSG91 / Redis.
 const otpStore = new Map<string, { code: string; expiresAt: number; attempts: number }>();
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, { scope: "otp", limit: 5, windowMs: 60_000 });
+  if (limited) return limited;
   try {
     const body = await req.json();
     const action = String(body.action || "send");
