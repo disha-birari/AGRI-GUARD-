@@ -146,3 +146,33 @@ export const createPaymentOrderSchema = z.object({
   term: z.enum(["full", "advance", "balance"]).optional().default("full"),
   advancePercent: z.coerce.number().min(1).max(100).optional().default(30),
 }).passthrough();
+
+// --- Chat & AI Routes ---
+export const chatMessageSchema = z.object({
+  farmerId: z.string().trim().min(1, "farmerId is required."),
+  text: z.string().trim().min(1, "Message text is required.").max(2000),
+  sender: z.enum(["farmer", "expert"]).optional(),
+  senderName: z.string().trim().optional(),
+  crop: z.string().trim().optional(),
+  disease: z.string().trim().optional(),
+}).passthrough();
+
+export const scanRequestSchema = z.object({
+  image: z.string().min(1, "Missing image data"),
+  cropHint: z.string().trim().optional(),
+  pixelMetrics: z.unknown().optional(),
+}).passthrough();
+
+export const voiceRequestSchema = z.object({
+  query: z.string().trim().min(1, "query is required.").max(1500),
+  language: z.string().trim().optional(),
+}).passthrough();
+
+export const ocrRequestSchema = z.object({
+  mode: z.enum(["pesticide", "soil_card"]).optional(),
+  image: z.string().optional(),
+  rawText: z.string().optional(),
+}).passthrough().refine(
+  (d) => Boolean(d.image || (d.rawText && d.rawText.trim().length > 0)),
+  { message: "Provide an image or OCR text to parse." }
+);

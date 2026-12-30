@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireServerAuth } from "@/lib/server-auth";
+import { apiActionSchema, parseJsonBody } from "@/lib/api-schemas";
 import {
   aggregateApprovedKg,
   computeProRataSettlement,
@@ -54,8 +56,12 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const action = String(body.action || "");
+    const auth = await requireServerAuth(req);
+    if (!auth.ok) return auth.response;
+    const parsed = await parseJsonBody(req, apiActionSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data as Record<string, any>;
+    const action = parsed.data.action;
     const nowIso = new Date().toISOString();
 
     if (action === "create_organization") {

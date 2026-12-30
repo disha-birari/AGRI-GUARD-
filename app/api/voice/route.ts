@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { requireServerAuth } from "@/lib/server-auth";
+import { parseJsonBody, voiceRequestSchema } from "@/lib/api-schemas";
 import { ragEngine } from "@/lib/rag-engine";
 import { nlpEngine } from "@/lib/nlp-engine";
 import { generateGeminiContent } from "@/lib/gemini";
@@ -15,6 +17,8 @@ import {
 export async function POST(req: NextRequest) {
   const limited = enforceRateLimit(req, { scope: "voice", limit: 20, windowMs: 60_000 });
   if (limited) return limited;
+  const auth = await requireServerAuth(req);
+  if (!auth.ok) return auth.response;
   let language = "Marathi";
   let nlpMeta: {
     intent?: string;
@@ -23,8 +27,10 @@ export async function POST(req: NextRequest) {
     actionLabel?: string;
   } = {};
   try {
-    const body = await req.json();
-    const query = body.query;
+    const parsed = await parseJsonBody(req, voiceRequestSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data as Record<string, any>;
+    const query = parsed.data.query;
     language = body.language || "Marathi";
     const location = body.location || "Maharashtra, India";
     const cropContext = body.cropContext;

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { requireServerAuth } from "@/lib/server-auth";
 
 const WHISPER_LANG_MAP: Record<string, string> = {
   Marathi: "mr",
@@ -16,6 +17,8 @@ const WHISPER_LANG_MAP: Record<string, string> = {
 export async function POST(req: NextRequest) {
   const limited = enforceRateLimit(req, { scope: "transcribe", limit: 15, windowMs: 60_000 });
   if (limited) return limited;
+  const auth = await requireServerAuth(req);
+  if (!auth.ok) return auth.response;
   try {
     const groqKey = process.env.GROQ_API_KEY;
     if (!groqKey) {

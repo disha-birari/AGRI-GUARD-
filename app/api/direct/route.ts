@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireServerAuth } from "@/lib/server-auth";
+import { apiActionSchema, parseJsonBody } from "@/lib/api-schemas";
 import { supabase } from "@/lib/supabase";
 
 export interface DirectHarvestBatch {
@@ -113,7 +115,11 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const auth = await requireServerAuth(req);
+    if (!auth.ok) return auth.response;
+    const parsed = await parseJsonBody(req, apiActionSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data as Record<string, any>;
 
     // If farmer is creating a new direct harvest batch
     if (body.action === "create_batch") {
