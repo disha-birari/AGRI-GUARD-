@@ -3,6 +3,8 @@
  * Profile Completion Meter, Document Expiry Reminders & Action Gating.
  */
 
+export type WorkspaceRole = "farmer" | "buyer" | "seller" | "expert" | "admin";
+
 export type AppRole =
   | "farmer"
   | "buyer"
@@ -11,6 +13,66 @@ export type AppRole =
   | "agronomist"
   | "fpo"
   | "admin";
+
+/**
+ * Maps an auth/workspace Role ("seller", "expert", ...) or raw DB string
+ * into the canonical Module A identity AppRole ("input_seller", "agronomist", ...).
+ */
+export function toAppRole(role?: string | null): AppRole {
+  switch (String(role || "").trim().toLowerCase()) {
+    case "buyer":
+      return "buyer";
+    case "seller":
+    case "input_seller":
+      return "input_seller";
+    case "equipment_provider":
+      return "equipment_provider";
+    case "expert":
+    case "agronomist":
+      return "agronomist";
+    case "fpo":
+      return "fpo";
+    case "admin":
+      return "admin";
+    default:
+      return "farmer";
+  }
+}
+
+/**
+ * Maps a Module A identity AppRole or raw DB string back to the canonical
+ * auth/workspace Role used by routing, AppLayout, and requireServerAuth.
+ */
+export function toWorkspaceRole(role?: string | null): WorkspaceRole {
+  switch (String(role || "").trim().toLowerCase()) {
+    case "buyer":
+      return "buyer";
+    case "seller":
+    case "input_seller":
+    case "equipment_provider":
+      return "seller";
+    case "expert":
+    case "agronomist":
+      return "expert";
+    case "admin":
+      return "admin";
+    default:
+      return "farmer";
+  }
+}
+
+/**
+ * Maps any workspace or identity role to a default verification document scope.
+ */
+export function toVerificationScope(
+  role?: string | null
+): VerificationDocRecord["roleScope"] {
+  const appRole = toAppRole(role);
+  if (appRole === "buyer" || appRole === "agronomist" || appRole === "equipment_provider" || appRole === "fpo") {
+    return appRole;
+  }
+  return "input_seller";
+}
 
 export type BusinessEntityType =
   | "wholesaler"

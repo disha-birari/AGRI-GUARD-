@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Role } from "@/lib/context";
+import { toWorkspaceRole } from "@/lib/identity";
 
 export interface AuthenticatedUser {
   id: string;
@@ -112,8 +113,7 @@ export async function requireServerAuth(
       .maybeSingle();
 
     const rawRole = String(profile?.role || userData.user.user_metadata?.role || "farmer");
-    const validRoles: Role[] = ["farmer", "buyer", "seller", "expert", "admin"];
-    const role: Role = validRoles.includes(rawRole as Role) ? (rawRole as Role) : "farmer";
+    const role: Role = toWorkspaceRole(rawRole);
 
     if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(role)) {
       return {
